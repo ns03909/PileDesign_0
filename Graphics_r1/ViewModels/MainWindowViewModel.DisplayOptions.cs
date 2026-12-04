@@ -2441,6 +2441,10 @@ namespace PileDesign.ViewModels
             set => SetProperty(ref _isGroupSettlementWithBeamSelected, value);
         }
 
+        /// <summary>
+        /// 群杭沈下（基礎梁あり）の荷重の出所 (画面の状態。保存しない)。解析タブの「解析の準備」と解析画面が共有し、
+        /// 解析画面を開き直しても保つ。プロジェクトを取り替えたら既定へ戻す (<see cref="MarkProjectReplaced"/>)。
+        /// </summary>
         private string _groupSettlementBeamLoadSource = GroupSettlementWithBeamCalculationViewModel.SourceRectLoads;
         public string GroupSettlementBeamLoadSource
         {

@@ -128,6 +128,60 @@ namespace TestProject1
         }
 
         /// <summary>
+        /// 基礎梁ありの荷重の出所は保存しない画面の選択なので、プロジェクトを取り替えたら (新規作成・ファイルを開く) 既定へ戻すこと。
+        /// 以前は前のプロジェクトの選択が残り、別のファイルを開いても「杭の軸力」のまま解析画面が開いた。
+        /// 元に戻す (Undo) は入力の実体を差し替えるが同じプロジェクトなので、選択を保つ。
+        /// </summary>
+        [TestMethod]
+        public void TheBeamLoadSource_ResetsWhenTheProjectIsReplaced_ButNotOnUndo()
+        {
+            const string axial = GroupSettlementWithBeamCalculationViewModel.SourceAxialForce;
+            const string rect = GroupSettlementWithBeamCalculationViewModel.SourceRectLoads;
+            var captured = XamlSmokeTestSupport.RunOnStaThread(() =>
+            {
+                using var vm = new MainWindowViewModel();
+                Assert.AreEqual(rect, vm.GroupSettlementBeamLoadSource, "(前提) 既定は荷重条件の矩形荷重");
+
+                // 元に戻すでは戻らない (Undo は CurrentInputModel を差し替える)
+                vm.GroupSettlementBeamLoadSource = axial;
+                vm.SaveUndoState("起点");
+                vm.CurrentInputModel!.PileGroupSettlement.LoadingPlaneAltitude -= 1.0;
+                vm.SaveUndoState(MainWindowViewModel.AnalysisInputScope.Settlement, "荷重面");
+                var beforeUndo = vm.CurrentInputModel;
+                vm.UndoCommand.Execute(null);
+                Assert.AreNotSame(beforeUndo, vm.CurrentInputModel, "(前提) 元に戻すが入力を差し替えていません");
+                Assert.AreEqual(axial, vm.GroupSettlementBeamLoadSource, "元に戻すで荷重の出所まで既定に戻りました");
+
+                // 新規作成で戻る。上の編集で未保存になっているので、確認を出さずに進ませるため保存済みの扱いにしてから選び直す
+                vm.MarkProjectReplaced();
+                vm.GroupSettlementBeamLoadSource = axial;
+                vm.NewInputModelFile().GetAwaiter().GetResult();
+                Assert.AreEqual(rect, vm.GroupSettlementBeamLoadSource, "新規作成のあとも前のプロジェクトの荷重の出所が残っています");
+
+                // 別のファイルを開いても戻る
+                using var other = new MainWindowViewModel();
+                var files = (FileOperationService)typeof(MainWindowViewModel)
+                    .GetField("_fileOperationService", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .GetValue(other)!;
+                var prepared = files.PrepareSave(other.CurrentInputModel, null);
+                Assert.IsNull(prepared.Error, prepared.Error?.ToString());
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"BeamLoadSource_{System.Guid.NewGuid():N}.pdjson");
+                System.IO.File.WriteAllBytes(path, prepared.Payload!.ToArray());
+                try
+                {
+                    var data = files.LoadProjectData(path);
+                    vm.GroupSettlementBeamLoadSource = axial;
+                    vm.ApplyLoadedProjectData(data, null, "読込が完了しました。");   // パスを渡すと最近使ったファイルに載る
+                }
+                finally { System.IO.File.Delete(path); }
+                Assert.AreEqual(rect, vm.GroupSettlementBeamLoadSource, "別のファイルを開いても前のプロジェクトの荷重の出所が残っています");
+            }, out bool timedOut, timeoutSeconds: 120);
+            if (timedOut) { Assert.Inconclusive("120 秒以内に終わらなかったためスキップ"); return; }
+            if (captured is AssertInconclusiveException) throw captured;
+            if (captured != null) Assert.Fail($"{captured.GetType().Name}: {captured.Message}\n{captured.StackTrace}");
+        }
+
+        /// <summary>
         /// 基礎梁なしの解析は、荷重タイプが「個別矩形（基礎梁考慮）」でも基礎梁ありの画面を開かず、基礎梁なしの結果として記録する。
         /// 以前はこの荷重タイプだと基礎梁ありの画面を開き、そこでキャンセルしても続けて基礎梁なしの計算へ進んでいた。
         /// </summary>

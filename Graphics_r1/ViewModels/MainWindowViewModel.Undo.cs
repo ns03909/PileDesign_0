@@ -81,11 +81,16 @@ namespace PileDesign.ViewModels
         /// 読み込み・新規作成・計算例ロードの直後 (= 画面のプロジェクトを取り替えた直後) に呼ぶ。
         /// 「今この状態を捨てても失うものが無い」に戻し、プロジェクトの番号 (<see cref="ProjectGeneration"/>) を進める。
         /// 保存の完了はここを通さない (<see cref="MarkWorkSavedAsOf"/>)。
+        ///
+        /// <para>保存しない画面の選択のうち、プロジェクトの中身に応じて選ぶもの (群杭沈下（基礎梁あり）の荷重の出所) も
+        /// ここで既定へ戻す。以前は前のプロジェクトの選択が残り、別のファイルを開いても解析画面がその出所で開いていた。
+        /// 元に戻す (Undo) は同じプロジェクトなので、ここを通らず選択を保つ。</para>
         /// </summary>
         public void MarkProjectReplaced()
         {
             _hasUnsavedWork = false;
             ProjectGeneration++;
+            GroupSettlementBeamLoadSource = GroupSettlementWithBeamCalculationViewModel.SourceRectLoads;
         }
 
         /// <summary>
