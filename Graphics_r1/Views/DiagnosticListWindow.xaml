@@ -30,16 +30,16 @@
                       MouseDoubleClick="Rows_MouseDoubleClick"
                       AutomationProperties.Name="診断の一覧">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="重さ" Binding="{Binding SeverityLabel}" Width="90"/>
-                    <DataGridTextColumn Header="場所" Binding="{Binding Location}" Width="120"/>
-                    <DataGridTextColumn Header="内容" Binding="{Binding Message}" Width="*">
+                    <DataGridTextColumn Header="重さ" Binding="{Binding SeverityLabel, Mode=OneWay}" Width="90"/>
+                    <DataGridTextColumn Header="場所" Binding="{Binding Location, Mode=OneWay}" Width="120"/>
+                    <DataGridTextColumn Header="内容" Binding="{Binding Message, Mode=OneWay}" Width="*">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="TextWrapping" Value="Wrap"/>
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="推奨する操作" Binding="{Binding Remedy}" Width="200">
+                    <DataGridTextColumn Header="推奨する操作" Binding="{Binding Remedy, Mode=OneWay}" Width="200">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="TextWrapping" Value="Wrap"/>
