@@ -341,6 +341,9 @@
         <!-- ═══ 下部ボタン ═══ -->
         <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                     Orientation="Horizontal" HorizontalAlignment="Right" Margin="8">
+            <Button Content="入力条件へ戻る" Style="{StaticResource DialogSecondaryButtonStyle}" Click="ReturnToInputs_Click" Margin="0,4,8,4"
+                    IsEnabled="{Binding IsAnalysisRunning, Converter={StaticResource BooleanNegationConverter}}"
+                    ToolTip="解析画面を閉じ、群杭沈下の入力と準備状況に戻ります。"/>
             <Button Content="保存(_S)" Style="{StaticResource PrimaryDialogButtonStyle}" Command="{Binding OkCommand}" Margin="0,4,8,4"
                     IsDefault="True"
                     ToolTip="変更を保存して閉じます (Enter / Ctrl+Enter / Alt+S)"

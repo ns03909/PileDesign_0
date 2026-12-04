@@ -92,9 +92,22 @@ namespace PileDesign.Views
             {
                 MainWindowViewModel.GroupSettlementInputTab.SoilLayers => TabItemSettlementSoilLayers,
                 MainWindowViewModel.GroupSettlementInputTab.Grid => TabItemSettlementGrid,
+                MainWindowViewModel.GroupSettlementInputTab.Analysis => TabItemLoadBeamAware,
                 _ => TabItemLoadNonBeam,
             };
             if (target != null) GroupPileTabControl.SelectedItem = target;
+        }
+
+        private void SettlementSoil_Click(object sender, RoutedEventArgs e) => ApplyTab(MainWindowViewModel.GroupSettlementInputTab.SoilLayers);
+        private void SettlementGrid_Click(object sender, RoutedEventArgs e) => ApplyTab(MainWindowViewModel.GroupSettlementInputTab.Grid);
+        private void SettlementLoad_Click(object sender, RoutedEventArgs e) => ApplyTab(MainWindowViewModel.GroupSettlementInputTab.GeneralAnalysis);
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+        private void SettlementMainInput_Click(object sender, RoutedEventArgs e)
+        {
+            if (_owner == null || sender is not Button button) return;
+            Hide();
+            _owner.ShowSettlementMainInput(button.Tag?.ToString() == "Beam", button.Tag?.ToString() == "Axial");
         }
 
         // ── メイン画面から移したハンドラ (中身はそのまま) ──

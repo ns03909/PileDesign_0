@@ -1340,6 +1340,8 @@ namespace PileDesign.ViewModels
             Grid,
             /// <summary>荷重条件。荷重面・荷重タイプ・矩形荷重はここ (名前は旧「解析（一般）」タブの名残)。</summary>
             GeneralAnalysis,
+            /// <summary>解析方法の選択と準備状況。</summary>
+            Analysis,
         }
 
         /// <summary>

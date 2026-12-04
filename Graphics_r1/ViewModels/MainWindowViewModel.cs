@@ -982,13 +982,16 @@ namespace PileDesign.ViewModels
         [RelayCommand(CanExecute = nameof(CanOpenGroupSettlementWithBeamWindow))]
         public void OpenGroupSettlementWithBeamWindow()
         {
-            var vm = new GroupSettlementWithBeamCalculationViewModel(this);
+            var vm = new GroupSettlementWithBeamCalculationViewModel(this) { LoadSource = GroupSettlementBeamLoadSource };
             var win = new GroupSettlementWithBeamWindow
             {
                 DataContext = vm,
                 Owner = Application.Current?.MainWindow
             };
             win.ShowDialog();
+            GroupSettlementBeamLoadSource = vm.LoadSource;
+            if (vm.ReturnToInputsRequested)
+                ActivateGroupSettlementInputTabAction?.Invoke(GroupSettlementInputTab.Analysis);
             // この画面で解析して保存したときだけ、結果を最新として記録し、解析結果の控えを取り直す (条件も記録する)。
             // 以前はどちらもしておらず、群杭沈下（基礎梁あり）だけを解き直しても「再解析が必要」が残り
             // (または別の解析の実行で消え)、計算書の「解析の実行条件」にも載らなかった。単杭沈下解析（基礎梁考慮）と同じ扱い

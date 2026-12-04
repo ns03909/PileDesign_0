@@ -100,6 +100,25 @@ namespace TestProject1
                     }
                     vm.IsGroupSettlementWithBeamSelected = true;   // 基礎梁ありの中身も描く
                     window.UpdateLayout();
+                    window.SelectTab(MainWindowViewModel.GroupSettlementInputTab.Analysis);
+                    Assert.AreSame(window.TabItemLoadBeamAware, window.GroupPileTabControl.SelectedItem);
+                    window.BeamLoadSourceComboBox.SelectedItem = GroupSettlementWithBeamCalculationViewModel.SourceAxialForce;
+                    Assert.AreEqual(GroupSettlementWithBeamCalculationViewModel.SourceAxialForce, vm.GroupSettlementBeamLoadSource);
+                    model.PileGroupSettlement.RectLoads.Clear();
+                    window.UpdateLayout();
+                    Assert.AreNotEqual("矩形荷重: 未設定", window.BeamRectLoadStatus.Text, "杭軸力を選んでいるのに矩形荷重を必須と表示しています");
+                    window.BeamLoadSourceComboBox.SelectedItem = GroupSettlementWithBeamCalculationViewModel.SourceRectLoads;
+                    window.UpdateLayout();
+                    Assert.AreEqual("矩形荷重: 未設定", window.BeamRectLoadStatus.Text);
+
+                    // 画面の下に「元に戻すには Ctrl+Z」と書くので、この画面でも効くこと (モードレスなのでメイン画面の割り当ては届かない)
+                    foreach (var (key, command) in new[] { (System.Windows.Input.Key.Z, vm.UndoCommand), (System.Windows.Input.Key.Y, vm.RedoCommand) })
+                    {
+                        var binding = window.InputBindings.OfType<System.Windows.Input.KeyBinding>()
+                            .FirstOrDefault(b => b.Key == key && b.Modifiers == System.Windows.Input.ModifierKeys.Control);
+                        Assert.IsNotNull(binding, $"Ctrl+{key} を割り当てていません");
+                        Assert.AreSame(command, binding.Command, $"Ctrl+{key} が元に戻す・やり直しの命令につながっていません");
+                    }
                 }
                 finally { window.Close(); }
             }, out bool timedOut);

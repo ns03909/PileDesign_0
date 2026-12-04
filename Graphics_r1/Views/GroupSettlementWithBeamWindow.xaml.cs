@@ -37,6 +37,16 @@ namespace PileDesign.Views
 
         private void OnVmRequestClose(object sender, EventArgs e) => Close();
 
+        private void ReturnToInputs_Click(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is not ViewModels.GroupSettlementWithBeamCalculationViewModel vm || vm.IsAnalysisRunning) return;
+            if (vm.HasFreshResults && Services.MessageService.Show(
+                "解析結果を保存せずに入力条件へ戻りますか？", "入力条件へ戻る",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            vm.ReturnToInputsRequested = true;
+            vm.CancelCommand.Execute(null);
+        }
+
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (DataContext is not ViewModels.GroupSettlementWithBeamCalculationViewModel vm) return;

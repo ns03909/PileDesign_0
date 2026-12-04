@@ -27,6 +27,7 @@ namespace PileDesign.ViewModels
 
         public event EventHandler RequestClose;
         public bool IsSaved { get; private set; }
+        internal bool ReturnToInputsRequested { get; set; }
 
         public ICommand OkCommand { get; }
         public ICommand CancelCommand { get; }

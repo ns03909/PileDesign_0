@@ -1591,7 +1591,8 @@ namespace PileDesign.Views
         {
             // 入力は群杭沈下ウィンドウに集約。初めて開くときは入力の順の最初 (土層) を出し、
             // 開いていれば前面に出すだけでタブは変えない (以前は毎回「荷重条件」タブへ切り替えていた)。
-            // 基礎梁ありの解析は別リボンボタン (OpenGroupSettlementWithBeamWindowCommand) から起動。
+            // 基礎梁ありの解析は別リボンボタン (OpenGroupSettlementWithBeamPreparation_Click) で解析タブの準備欄を開き、
+            // そこの「基礎梁ありの解析設定へ…」(OpenGroupSettlementWithBeamWindowCommand) から起動する。
             ShowGroupSettlementWindow(MainWindowViewModel.GroupSettlementInputTab.SoilLayers, keepTabIfOpen: true);
         }
 
@@ -1601,6 +1602,33 @@ namespace PileDesign.Views
         /// </summary>
         private void OpenGroupSettlementWindow_Click(object sender, RoutedEventArgs e)
             => ShowGroupSettlementWindow(MainWindowViewModel.GroupSettlementInputTab.SoilLayers);
+
+        /// <summary>
+        /// リボンの「群杭沈下解析（基礎梁あり）」。解析画面を直接は開かず、群杭沈下ウィンドウの解析タブ (基礎梁あり) の
+        /// 準備欄を開いて、足りない入力 (杭配置・基礎梁・土層・矩形荷重) を示す。基礎梁が無くても押せる
+        /// (以前は基礎梁が無いと灰色で、何が足りないかが分からなかった)。
+        /// </summary>
+        private void OpenGroupSettlementWithBeamPreparation_Click(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is not MainWindowViewModel vm) return;
+            vm.IsGroupSettlementWithBeamSelected = true;
+            ShowGroupSettlementWindow(MainWindowViewModel.GroupSettlementInputTab.Analysis);
+        }
+
+        internal void ShowSettlementMainInput(bool beams, bool axialForce = false)
+        {
+            if (beams)
+            {
+                GeneralBeamElementDocument.IsSelected = true;
+                BeamElementTabControl.SelectedItem = TabItemFoundationBeams;
+            }
+            else
+            {
+                PileLayoutDocument.IsSelected = true;
+                PileTabControl.SelectedIndex = axialForce ? PileTabControl.Items.IndexOf(TabItemAxialForce) : 0;
+            }
+            Activate();
+        }
 
         private GroupSettlementWindow? _groupSettlementWindow;
 
@@ -1626,6 +1654,7 @@ namespace PileDesign.Views
             }
             else
             {
+                if (!_groupSettlementWindow.IsVisible) _groupSettlementWindow.Show();
                 _groupSettlementWindow.Activate();
                 if (keepTabIfOpen) return;
             }

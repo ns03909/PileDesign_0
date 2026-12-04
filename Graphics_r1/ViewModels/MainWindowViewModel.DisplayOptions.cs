@@ -2441,6 +2441,16 @@ namespace PileDesign.ViewModels
             set => SetProperty(ref _isGroupSettlementWithBeamSelected, value);
         }
 
+        private string _groupSettlementBeamLoadSource = GroupSettlementWithBeamCalculationViewModel.SourceRectLoads;
+        public string GroupSettlementBeamLoadSource
+        {
+            get => _groupSettlementBeamLoadSource;
+            set => SetProperty(ref _groupSettlementBeamLoadSource, value);
+        }
+
+        public string[] GroupSettlementBeamLoadSources { get; } =
+            [GroupSettlementWithBeamCalculationViewModel.SourceRectLoads, GroupSettlementWithBeamCalculationViewModel.SourceAxialForce];
+
         /// <summary>基礎梁考慮反復の CaseRecord が 1 件以上あるか。</summary>
         public bool HasGroupSettlementBeamAwareCases
         {

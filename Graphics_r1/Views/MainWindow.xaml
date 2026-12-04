@@ -1504,9 +1504,8 @@
                     </Fluent:Button>
 
                     <Fluent:Button x:Name="RibbonButtonGroupPileSettlementWithBeam"
-                                   Command="{Binding OpenGroupSettlementWithBeamWindowCommand}"
-                                   ToolTipService.ShowOnDisabled="True"
-                                   ToolTip="基礎梁の剛性を考慮して、矩形荷重 (杭矩形) を反復で再分配しながらスタインブレナー沈下を解く解析です。基礎梁が定義されているモデルで実行可能となります。" AutomationProperties.Name="基礎梁の剛性を考慮して、矩形荷重 (杭矩形) を反復で再分配しながらスタインブレナー沈下を解く解析です。基礎梁が定義されているモデルで実行可能となります。">
+                                   Click="OpenGroupSettlementWithBeamPreparation_Click"
+                                   ToolTip="群杭沈下の解析タブを開き、基礎梁ありの解析に必要な入力を確認します。" AutomationProperties.Name="群杭沈下解析（基礎梁あり）の準備">
                         <Fluent:Button.Style>
                             <Style TargetType="Fluent:Button">
                                 <Setter Property="Header" Value="群杭沈下&#x0A;解析（基礎梁あり）"/>
@@ -2346,7 +2345,7 @@
                             <avalonDock:LayoutDocument Title="梁要素"
                                                        x:Name="GeneralBeamElementDocument"
                                                        CanClose="False">
-                                <TabControl>
+                                <TabControl x:Name="BeamElementTabControl">
                                     <!-- 材料タブ -->
                                     <TabItem Header="材料" ToolTip="梁材料を編集します">
                                         <Grid>
@@ -2626,7 +2625,7 @@
                             </TabItem>
 
                                 <!-- 梁要素タブ -->
-                                <TabItem Header="梁要素" ToolTip="梁要素を編集します">
+                                <TabItem Header="梁要素" x:Name="TabItemFoundationBeams" ToolTip="梁要素を編集します">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
