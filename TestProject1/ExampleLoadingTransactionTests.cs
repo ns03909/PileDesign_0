@@ -5,6 +5,7 @@ using PileDesign.Services;
 using PileDesign.ViewModels;
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -90,15 +91,34 @@ public class ExampleLoadingTransactionTests
         Assert.AreSame(replacement, vm.CurrentInputModel); Assert.AreEqual(history, History(vm));
     });
 
-    [DataTestMethod] [DataRow(false, "PileExample3_1")] [DataRow(true, "GroupSettlement5")]
+    [DataTestMethod] [DataRow(false, "PileExample3_1")] [DataRow(false, "PileExample9")] [DataRow(true, "GroupSettlement5")]
     public void SuccessfulLoadGeneratesSoilPilesAndResetsFlags(bool group, string name) => Sta(() =>
     {
         using var vm = new MainWindowViewModel(); vm.MarkProjectReplaced(); vm.IsElementSplit = true;
         vm.CurrentFilePath = "original.pile";
         Wait(Load(vm, group, name));
         Assert.IsTrue(vm.CurrentInputModel!.PileLayoutItems.Count > 0);
+        Assert.IsTrue(vm.CurrentInputModel.PileLayoutItems.All(p => p.No == p.PileNo && p.No > 0),
+            "例題の内部杭番号と表示用杭番号が一致していません");
+        Assert.IsNull(PileDesign.FEM.VerticalBeamModelling.DescribeBadPileNumbers(vm.CurrentInputModel.PileLayoutItems));
         Assert.IsTrue(vm.CurrentInputModel!.ElementDivision.SoilPiles.Count > 0);
         Assert.IsFalse(vm.IsElementSplit); Assert.IsFalse(vm.HasUnsavedWork); Assert.IsNull(vm.CurrentFilePath);
         Assert.AreEqual("Test", vm.LoadedExampleName);
+    });
+
+    [TestMethod]
+    public void PileExampleLoader_PreservesNonSequentialPileNumbers() => Sta(() =>
+    {
+        using var vm = new MainWindowViewModel();
+        var data = new PileExampleData
+        {
+            PileLayoutItems = [new PileLayoutItemDto { PileNo = 8 }, new PileLayoutItemDto { PileNo = 3 }]
+        };
+
+        PileExampleLoader.ApplyToInputModel(vm.CurrentInputModel!, data, null);
+
+        CollectionAssert.AreEqual(new[] { 8, 3 }, vm.CurrentInputModel!.PileLayoutItems.Select(p => p.PileNo).ToArray());
+        CollectionAssert.AreEqual(new[] { 8, 3 }, vm.CurrentInputModel.PileLayoutItems.Select(p => p.No).ToArray());
+        Assert.IsNull(PileDesign.FEM.VerticalBeamModelling.DescribeBadPileNumbers(vm.CurrentInputModel.PileLayoutItems));
     });
 }

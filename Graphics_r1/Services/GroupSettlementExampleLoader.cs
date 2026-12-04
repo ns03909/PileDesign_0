@@ -266,9 +266,12 @@ namespace PileDesign.Services
                 }
                 inputModel.PileLayoutItems = new ObservableCollection<PileLayoutDataItem>(pileLayoutList);
 
-                // PileNo を早期設定（FoundationBeamInput の節点解決に必要）
+                // 梁の参照解決には PileNo、解析モデルには No が必要なので両方を揃える。
                 for (int i = 0; i < inputModel.PileLayoutItems.Count; i++)
+                {
+                    inputModel.PileLayoutItems[i].No = i + 1;
                     inputModel.PileLayoutItems[i].PileNo = i + 1;
+                }
             }
             else
             {

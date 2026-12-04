@@ -252,6 +252,8 @@ namespace PileDesign.Services
             {
                 var item = new PileLayoutDataItem
                 {
+                    // 基礎梁の節点とばねは No を鍵に使うため、表示・荷重用の杭番号と揃える。
+                    No = layoutDto.PileNo,
                     PileNo = layoutDto.PileNo,
                     PileBodyNo = layoutDto.PileBodyNo,
                     GroundNo = layoutDto.GroundNo,
