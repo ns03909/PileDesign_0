@@ -29,6 +29,21 @@ namespace PileDesign.Services
         public int IterationCount { get; set; }
         public double FinalResidual { get; set; }
 
+        /// <summary>
+        /// 解析に失敗した理由 (最初の 1 件)。失敗していなければ null。
+        /// 入力が足りず組めない・沈下が数値にならない・釣合いが取れないなど、結果を設計値として使えないもの。
+        /// 未収束 (反復の上限に達した) とは別物で、こちらは確定させない。
+        /// 判定はこの状態で行う (ログの文字で判定すると、文言を変えたときに静かに外れる)。
+        /// </summary>
+        public string? Failure { get; set; }
+
+        /// <summary>失敗として記録し、ログにも書く。</summary>
+        internal void Fail(string message, string logPrefix = "")
+        {
+            Failure ??= message;
+            Log.Add($"{logPrefix}[ERROR] {message}");
+        }
+
         /// <summary>各反復の概要ログ (人間可読)。</summary>
         public List<string> Log { get; set; } = [];
 
@@ -148,23 +163,23 @@ namespace PileDesign.Services
 
             if (piles == null || piles.Count == 0)
             {
-                result.Log.Add("[ERROR] 杭配置がありません。");
+                result.Fail("杭配置がありません。");
                 return result;
             }
             if (soilPiles == null || soilPiles.Count == 0)
             {
-                result.Log.Add("[ERROR] 地盤・杭・レベルセットがありません。");
+                result.Fail("地盤・杭・レベルセットがありません。");
                 return result;
             }
             if (pgs?.SettlementSoilLayers == null || pgs.SettlementSoilLayers.Count == 0)
             {
-                result.Log.Add("[ERROR] 群杭沈下用土層がありません。");
+                result.Fail("群杭沈下用土層がありません。");
                 return result;
             }
             var layerProblems = Steinnbrener.DescribeLayerProblems(pgs.SettlementSoilLayers);
             if (layerProblems.Count > 0)
             {
-                foreach (var problem in layerProblems) result.Log.Add("[ERROR] " + problem);
+                foreach (var problem in layerProblems) result.Fail(problem);
                 return result;
             }
             // 荷重面より上の土層を除いた、解析に使う土層 (基礎梁なしの解析と同じ切り詰め)
@@ -173,7 +188,7 @@ namespace PileDesign.Services
 
             if (inputModel.FoundationBeamInput?.Beams == null || inputModel.FoundationBeamInput.Beams.Count == 0)
             {
-                result.Log.Add("[ERROR] 基礎梁が定義されていません。");
+                result.Fail("基礎梁が定義されていません。");
                 return result;
             }
 
@@ -181,7 +196,7 @@ namespace PileDesign.Services
             // 以前は先頭の矩形の寸法を黙って使っていた。画面でも実行前に止めているが、ここでも受け付けない
             if (DescribeDuplicatePileRects(pgs.RectLoads) is { } duplicate)
             {
-                result.Log.Add("[ERROR] " + duplicate);
+                result.Fail(duplicate);
                 return result;
             }
 
@@ -219,7 +234,7 @@ namespace PileDesign.Services
             }
             if (halfDx.Count == 0)
             {
-                result.Log.Add("[ERROR] 全杭で矩形寸法が取得できません。荷重条件タブの「杭ごとの矩形を作り直す」で杭矩形を作ってください。");
+                result.Fail("全杭で矩形寸法が取得できません。荷重条件タブの「杭ごとの矩形を作り直す」で杭矩形を作ってください。");
                 return result;
             }
 
@@ -235,7 +250,7 @@ namespace PileDesign.Services
             // 画面の番号が知らないうちに変わり、失敗しても変わったまま残った。書き換えずに止める。
             if (VerticalBeamModelling.DescribeBadPileNumbers(piles) is { } badNumbers)
             {
-                result.Log.Add($"[ERROR] {badNumbers}");
+                result.Fail(badNumbers);
                 return result;
             }
 
@@ -249,7 +264,7 @@ namespace PileDesign.Services
             }
             catch (Exception ex)
             {
-                result.Log.Add($"[ERROR] FEM モデル構築失敗: {ex.Message}");
+                result.Fail($"FEM モデル構築失敗: {ex.Message}");
                 return result;
             }
 
@@ -379,8 +394,8 @@ namespace PileDesign.Services
                 if (nonFinite.Count > 0)
                 {
                     residual = double.NaN;
-                    result.Log.Add($"  iter {iter,3}: [ERROR] 沈下が数値になりませんでした (杭No.{string.Join(", ", nonFinite)})。"
-                        + "収束を判定できません。");
+                    result.Fail($"沈下が数値になりませんでした (杭No.{string.Join(", ", nonFinite)})。"
+                        + "収束を判定できません。", $"  iter {iter,3}: ");
                     break;
                 }
                 double maxS1 = S1.Values.DefaultIfEmpty(0).Max(s => Math.Abs(s));
@@ -400,8 +415,8 @@ namespace PileDesign.Services
                 if (compared == 0)
                 {
                     residual = double.NaN;
-                    result.Log.Add($"  iter {iter,3}: [ERROR] 地盤側 (S1) と梁側 (S2) の沈下を比べられる杭がありません "
-                        + "(矩形寸法か、基礎梁との接合節点が無い)。収束を判定できません。");
+                    result.Fail("地盤側 (S1) と梁側 (S2) の沈下を比べられる杭がありません "
+                        + "(矩形寸法か、基礎梁との接合節点が無い)。収束を判定できません。", $"  iter {iter,3}: ");
                     break;
                 }
                 residual = maxAbs > 1e-12 ? maxDiff / maxAbs : 0.0;
@@ -413,7 +428,7 @@ namespace PileDesign.Services
                 if (imbalance != null)
                 {
                     residual = double.NaN;
-                    result.Log.Add($"  iter {iter,3}: [ERROR] {imbalance} 収束とは判定しません。");
+                    result.Fail($"{imbalance} 収束とは判定しません。", $"  iter {iter,3}: ");
                     break;
                 }
 

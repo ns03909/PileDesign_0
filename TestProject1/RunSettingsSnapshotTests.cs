@@ -234,6 +234,85 @@ namespace TestProject1
 
         // ── 群杭沈下解析（基礎梁あり） ─────────────────────────────
 
+        /// <summary>
+        /// 失敗したケース・結果が欠けたケースがあっても残りのケースは解き、確定のところで止める (2026-12-04 の利用者の判断)。
+        /// 失敗 (沈下が数値にならない・釣合いが取れない等) は以前は未収束と同じ扱いで、確認すれば確定できた。
+        /// 判定は結果の状態 (Failure) で行い、ログの文字では見ない。
+        /// </summary>
+        [TestMethod]
+        public async Task GroupWithBeam_FailedCasesDoNotStopTheRun_ButAreNotConfirmed()
+        {
+            // ケースの結果は Application.Current の Dispatcher 経由で一覧に入る。単独で走らせても無いことにならないよう、
+            // 共有の STA スレッド (Application と動き続ける Dispatcher) を先に用意する
+            XamlSmokeTestSupport.RunOnStaThread(() => { }, out _);
+            var (model, _) = IterativeBeamSettlementInvariantTests.Scene();
+            Assert.IsNotNull(model, "(前提) 場面を組めません");
+            model.LoadCasesInput.LoadCasesLevel1 = new ObservableCollection<LoadCase>(
+                [new LoadCase { Level = 1, No = 1, LoadName = "E1", IsAnalysisTarget = true, IsApplicable = true },
+                 new LoadCase { Level = 1, No = 2, LoadName = "E2", IsAnalysisTarget = true, IsApplicable = true }]);
+            foreach (var pile in model.PileLayoutItems)
+            {
+                pile.AxialForceVL0 = 1000;
+                pile.AxialForceLevel1s = [800.0, 1200.0];
+            }
+            using var main = new MainWindowViewModel { CurrentInputModel = model };
+            var vm = new GroupSettlementWithBeamCalculationViewModel(main)
+            {
+                LoadSource = GroupSettlementWithBeamCalculationViewModel.SourceAxialForce,
+                AnalyzeVL = true,
+                AnalyzeLevel1 = true,
+            };
+            Assert.IsNull(vm.ValidateInput(), "(前提) 入力の検査を通りません");
+            int recordsBefore = model.PileGroupSettlement.CaseRecords?.Count ?? 0;
+
+            var seen = new List<string>();
+            vm.CaseRunnerForTesting = (label, ppi, _) =>
+            {
+                seen.Add(label);
+                // 1 件目: 解析に失敗 (値は返っている。釣合いが取れない等)。ログの文言は判定に使わないので [ERROR] を書かない
+                // 2 件目: 杭の結果が欠けた。3 件目以降: 正常
+                var r = new IterativeBeamSettlementResult { Converged = seen.Count != 1 };
+                if (seen.Count == 1) r.Failure = "杭頭の荷重とばねの反力が釣り合いません。";
+                if (seen.Count == 2) return r;
+                foreach (var no in ppi.Keys)
+                {
+                    r.PileReactions[no] = ppi[no];
+                    r.BeamSettlement[no] = 0.001;
+                    r.SteinbrennerSettlement[no] = 0.001;
+                    r.SpringStiffness[no] = 1e6;
+                }
+                return r;
+            };
+
+            await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.ExecuteAnalysisCommand).ExecuteAsync(null);
+
+            // 残りのケースも解く
+            Assert.IsTrue(seen.Count >= 3, $"(前提) ケースが 3 つ以上ありません ({seen.Count})");
+            Assert.AreEqual(seen.Count, vm.CaseResults.Count, "失敗したケースのあとのケースを解いていません");
+            Assert.IsTrue(vm.IsAnalysisExecuted && vm.HasFreshResults, "解き終えた結果を見せていません");
+            StringAssert.Contains(vm.StatusText, "確定できないケースが 2 件");
+
+            var failed = vm.CaseResults[0];
+            Assert.AreSame(failed, vm.SelectedCaseResult, "確定できないケースを選んで見せていません");
+            Assert.IsFalse(failed.IsConfirmable);
+            StringAssert.Contains(failed.DisplayName, "(解析失敗)");
+            StringAssert.Contains(failed.FailureWarning, "釣り合いません");
+            Assert.AreEqual("", failed.ConvergenceWarning, "失敗したケースに未収束の注意を重ねています");
+            Assert.IsFalse(vm.CaseResults[1].IsConfirmable, "結果が欠けたケースを確定できるとしています");
+            Assert.IsTrue(vm.CaseResults.Skip(2).All(c => c.IsConfirmable));
+
+            // 確定のところで止める (未収束と違い、確認しても確定させない)
+            var messages = new List<string>();
+            MessageService.UnattendedAnswer = (text, _) => { messages.Add(text); return System.Windows.MessageBoxResult.Yes; };
+            try { vm.OkCommand.Execute(null); }
+            finally { MessageService.UnattendedAnswer = null; }
+
+            Assert.IsFalse(vm.IsSaved, "解析に失敗したケースを確定しました");
+            Assert.AreEqual(recordsBefore, model.PileGroupSettlement.CaseRecords?.Count ?? 0, "失敗したケースの結果を記録しました");
+            Assert.IsTrue(messages.Any(m => m.Contains("解析に失敗したため", StringComparison.Ordinal) && m.Contains(failed.LoadCaseName, StringComparison.Ordinal)),
+                "確定を止めた理由を知らせていません");
+        }
+
         [TestMethod]
         public async Task GroupWithBeam_EditingTheIterationSettingsDuringARun_DoesNotReachLaterCases()
         {

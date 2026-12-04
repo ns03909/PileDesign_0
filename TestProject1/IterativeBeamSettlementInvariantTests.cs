@@ -78,7 +78,8 @@ namespace TestProject1
             if (model == null) return;
             var before = model.PileLayoutItems.Select(p => p.No).ToArray();
 
-            IterativeBeamSettlementService.Run(model, ppi, "検査", tol: Tol);
+            var ok = IterativeBeamSettlementService.Run(model, ppi, "検査", tol: Tol);
+            Assert.IsNull(ok.Failure, "解けた解析を失敗としています");
             CollectionAssert.AreEqual(before, model.PileLayoutItems.Select(p => p.No).ToArray(), "解析が入力の杭番号を書き換えました");
 
             // 番号が重なっていれば、書き換えずに止める
@@ -87,6 +88,8 @@ namespace TestProject1
             var result = IterativeBeamSettlementService.Run(model, ppi, "検査", tol: Tol);
             Assert.IsTrue(result.Log.Any(l => l.StartsWith("[ERROR]", StringComparison.Ordinal) && l.Contains("杭番号", StringComparison.Ordinal)),
                 "杭番号が重なっているのに、止めて知らせていません");
+            // 失敗は状態で返す (画面はログの文字ではなくこれで確定を止める)
+            StringAssert.Contains(result.Failure, "杭番号");
             CollectionAssert.AreEqual(duplicated, model.PileLayoutItems.Select(p => p.No).ToArray(), "失敗した解析が入力の杭番号を書き換えました");
         }
 

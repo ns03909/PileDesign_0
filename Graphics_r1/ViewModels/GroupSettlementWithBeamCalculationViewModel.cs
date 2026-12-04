@@ -188,6 +188,19 @@ namespace PileDesign.ViewModels
                 return;
             }
 
+            // 解析に失敗したケース (入力が足りず組めない・沈下が数値にならない・釣合いが取れない) は確定しない。
+            // 未収束とは違い、値そのものを設計値として扱えない。以前は未収束と同じ扱いで、確認すれば確定できた
+            var failed = CaseResults.Where(c => c.Failure != null).ToList();
+            if (failed.Count > 0)
+            {
+                Services.MessageService.Show(
+                    "次のケースは解析に失敗したため、確定できません。\n\n"
+                    + string.Join("\n", failed.Select(c => $"・{c.LoadCaseName}: {c.Failure}"))
+                    + "\n\n計算ログと入力条件を確認して、再計算してください。",
+                    "解析に失敗したケースがあります", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                return;
+            }
+
             // 杭の結果が欠けたケースは確定しない。欠けた値を 0 kN・0 mm として保存すると、本当に 0 の結果と区別できない
             var incomplete = CaseResults.Where(c => c.MissingPileNos.Count > 0).ToList();
             if (incomplete.Count > 0)
@@ -506,10 +519,16 @@ namespace PileDesign.ViewModels
                 HasFreshResults = true;
                 // メイン側の「沈下結果は最新」の印と実行条件の記録は、保存して閉じたときにメイン側が付ける
                 LastRunSettings = runSettings;
-                StatusText = "解析完了";
+                // 失敗したケース・結果が欠けたケースがあっても、残りのケースは解いて全体を見せる (どのケースが駄目かが一度に分かる)。
+                // 確定は SaveAndClose で止める。以前はこの区別をせず「解析完了」とだけ出していた
+                var notConfirmable = CaseResults.Where(c => !c.IsConfirmable).ToList();
+                StatusText = notConfirmable.Count == 0 ? "解析完了"
+                    : $"解析終了：確定できないケースが {notConfirmable.Count} 件あります。ケースの注意と計算ログを確認してください";
                 Application.Current?.Dispatcher.Invoke(() =>
                 {
+                    // 初めに見せるケース: 確定できないケースがあればその先頭 (どこが駄目かを先に見せる)
                     if (CaseResults.Count > 0) SelectedCaseResult = CaseResults[0];
+                    if (notConfirmable.Count > 0) SelectedCaseResult = notConfirmable[0];
                 });
             }
             catch (OperationCanceledException)
@@ -777,6 +796,7 @@ namespace PileDesign.ViewModels
                 LoadCaseName = label,
                 CaseKey = caseKey,
                 IsConverged = sr.Converged,
+                Failure = sr.Failure,
                 IterationCount = sr.IterationCount,
                 FinalResidual = sr.FinalResidual,
                 ConvergedRectLoads = [.. sr.ConvergedRectLoads.Select(r => r.Clone())],
@@ -851,17 +871,33 @@ namespace PileDesign.ViewModels
         /// </summary>
         public List<int> MissingPileNos { get; set; } = [];
 
-        /// <summary>ケースの一覧に出す名前。収束しなかった・結果が欠けたケースには印を付ける (一覧だけで分かるように)。</summary>
-        public string DisplayName => LoadCaseName
-            + (IsConverged ? "" : " (未収束)")
-            + (MissingPileNos.Count > 0 ? " (結果欠損)" : "");
+        /// <summary>
+        /// 解析に失敗した理由 (IterativeBeamSettlementResult.Failure)。null でなければ確定しない。
+        /// 未収束 (確認のうえ確定できる) とは別に扱う。保存はしない (失敗したケースは確定させないので記録に残らない)。
+        /// </summary>
+        public string? Failure { get; set; }
 
-        /// <summary>結果が欠けた杭の注意 (画面に赤字で出す)。無ければ空。</summary>
-        public string MissingWarning => MissingPileNos.Count == 0 ? ""
+        /// <summary>確定できるか (解析に失敗しておらず、杭の結果も欠けていない)。未収束は確認のうえ確定できるので含めない。</summary>
+        public bool IsConfirmable => Failure == null && MissingPileNos.Count == 0;
+
+        /// <summary>
+        /// ケースの一覧に出す名前。失敗した・収束しなかった・結果が欠けたケースには印を付ける (一覧だけで分かるように)。
+        /// 失敗したケースは「解析失敗」だけを出す (未収束・結果欠損はその結果で、重ねると原因が読み取りにくい)。
+        /// </summary>
+        public string DisplayName => LoadCaseName
+            + (Failure != null ? " (解析失敗)"
+                : (IsConverged ? "" : " (未収束)") + (MissingPileNos.Count > 0 ? " (結果欠損)" : ""));
+
+        /// <summary>解析に失敗したときの注意 (画面に赤字で出す)。失敗していなければ空。</summary>
+        public string FailureWarning => Failure == null ? ""
+            : $"解析に失敗しました: {Failure} このケースは確定できません。";
+
+        /// <summary>結果が欠けた杭の注意 (画面に赤字で出す)。無ければ空。失敗したケースは失敗の注意だけを出す。</summary>
+        public string MissingWarning => MissingPileNos.Count == 0 || Failure != null ? ""
             : $"杭No.{string.Join(", ", MissingPileNos)} の結果が得られていません (0 として扱わず、このケースは確定できません)。";
 
-        /// <summary>収束しなかったときの注意 (画面に赤字で出す)。収束していれば空。</summary>
-        public string ConvergenceWarning => IsConverged ? ""
+        /// <summary>収束しなかったときの注意 (画面に赤字で出す)。収束していれば空。失敗したケースは失敗の注意だけを出す。</summary>
+        public string ConvergenceWarning => IsConverged || Failure != null ? ""
             : "反復が収束していません。このケースの沈下量・コンタ図は設計値として使えません。最大反復回数・収束許容誤差を見直して再計算してください。";
         public int IterationCount { get; set; }
         public double FinalResidual { get; set; }

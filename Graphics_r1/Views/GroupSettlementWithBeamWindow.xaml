@@ -139,6 +139,10 @@
                                   SelectedItem="{Binding SelectedCaseResult}"
                                   DisplayMemberPath="DisplayName"
                                   Margin="0,2,0,8"/>
+                        <!-- 解析に失敗したケース (入力が足りない・沈下が数値にならない・釣合いが取れない。確定できない) -->
+                        <TextBlock Text="{Binding SelectedCaseResult.FailureWarning}"
+                                   Foreground="#C00000" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="260"
+                                   Margin="0,0,0,8"/>
                         <!-- 反復が収束しなかったケースの注意 (設計値として使わないよう目立たせる) -->
                         <TextBlock Text="{Binding SelectedCaseResult.ConvergenceWarning}"
                                    Foreground="#C00000" FontWeight="Bold" TextWrapping="Wrap" MaxWidth="260"
