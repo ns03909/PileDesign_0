@@ -16,6 +16,19 @@ namespace PileDesign.Output
     // 各種グラフ出力（N-M, Q-N, M-φ, M-θ インタラクション曲線、全杭ダイアグラム、荷重沈下曲線）を提供する partial。
     internal partial class WordDocument
     {
+        /// <summary>杭縦断図の絶対標高。中間節点は上下の要素端の応答に対応して重複させる。</summary>
+        internal static List<double> BuildPileDiagramElevations(PileLayoutDataItem pile)
+        {
+            List<double> elevations = [];
+            for (int i = 0; i < pile.PileNodes.Count; i++)
+            {
+                double z = pile.PileNodes[i].Coord.Z;
+                elevations.Add(z);
+                if (i != 0 && i != pile.PileNodes.Count - 1)
+                    elevations.Add(z);
+            }
+            return elevations;
+        }
 
         /// <summary>
         /// 計算書の図に使う耐震性能グレード (規則で使う形 "S" / "A"。未設定なら A)。
@@ -300,18 +313,13 @@ namespace PileDesign.Output
                         List<double> moments = [];
                         List<double> shears = [];
                         List<double> disps = [];
-                        List<double> zs = [];
+                        List<double> zs = BuildPileDiagramElevations(pli);
                         List<double> soilDisps = [];
                         int missingResults = 0;   // 結果の無い要素・節点の数 (描かない。図の題名に断る)
 
                         // Z 軸（節点列）と地盤変位
                         for (int i = 0; i < pli.PileNodes.Count; i++)
                         {
-                            double z = -pli.Z + pli.PileNodes[i].Coord.Z;
-                            zs.Add(z);
-                            if (i != 0 && i != pli.PileNodes.Count - 1)
-                                zs.Add(z);
-
                             // 結果の無い節点は NaN (描かない)。以前は 0 として描き、変位 0 の位置に読めた
                             double soilUh = double.NaN;
                             try
@@ -1164,7 +1172,7 @@ namespace PileDesign.Output
             List<double> moments = [];
             List<double> shears = [];
             List<double> disps = [];
-            List<double> zs = [];
+            List<double> zs = BuildPileDiagramElevations(pli);
             List<double> soilDisps = [];
             int missingResults = 0;   // 結果の無い要素・節点の数 (描かない。図の題名に断る)
 
@@ -1173,11 +1181,6 @@ namespace PileDesign.Output
             // Z軸（節点列）と地盤変位
             for (int i = 0; i < pli.PileNodes.Count; i++)
             {
-                double z = -pli.Z + pli.PileNodes[i].Coord.Z;
-                zs.Add(z);
-                if (i != 0 && i != pli.PileNodes.Count - 1)
-                    zs.Add(z);
-
                 // 結果の無い節点は NaN (描かない)。以前は 0 として描き、変位 0 の位置に読めた
                 double soilUh = double.NaN;
                 try
@@ -1446,15 +1449,12 @@ namespace PileDesign.Output
 
                             foreach (var pli in groupPiles)
                             {
-                                List<double> zs = [], moments = [], shears = [], disps = [], soilDisps = [];
+                                List<double> zs = BuildPileDiagramElevations(pli);
+                                List<double> moments = [], shears = [], disps = [], soilDisps = [];
                                 bool hasData = false;
 
                                 for (int i = 0; i < pli.PileNodes.Count; i++)
                                 {
-                                    double z = -pli.Z + pli.PileNodes[i].Coord.Z;
-                                    zs.Add(z);
-                                    if (i != 0 && i != pli.PileNodes.Count - 1) zs.Add(z);
-
                                     // 結果の無い節点・要素は NaN (描かない。図の題名に断る)。以前は 0 として描いていた
                                     double soilUh = double.NaN;
                                     try
