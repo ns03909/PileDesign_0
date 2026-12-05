@@ -1,8 +1,12 @@
-﻿using PileDesign.ViewModels;
+﻿using PileDesign.Common;
+using PileDesign.ViewModels;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace PileDesign.Views
 {
@@ -102,6 +106,65 @@ namespace PileDesign.Views
         private void SettlementGrid_Click(object sender, RoutedEventArgs e) => ApplyTab(MainWindowViewModel.GroupSettlementInputTab.Grid);
         private void SettlementLoad_Click(object sender, RoutedEventArgs e) => ApplyTab(MainWindowViewModel.GroupSettlementInputTab.GeneralAnalysis);
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+        // ── 保存 (Ctrl+S / Ctrl+Shift+S) ──
+        // この画面はモードレスなので、メイン画面のキー割り当ては届かない。保存ボタンも無く、入力をファイルに残すには
+        // メイン画面へ戻って保存するしかなかった (「保存ボタンが無いのが気になる」と利用者に言われた。2026-12-06)
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (TryRouteSaveKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement)) e.Handled = true;
+        }
+
+        /// <summary>
+        /// Ctrl+S (上書き保存) / Ctrl+Shift+S (名前を付けて保存) を、窓の KeyBinding のコマンドへ回す。回したら true。
+        ///
+        /// <para>保存の前に、打ちかけの欄と編集中の表のセルを確定する。値をモデルへ書くのは欄からフォーカスが外れたとき・
+        /// セルを出たときなので、そのまま保存すると<b>打った値がファイルに入らない</b> (画面には出ているので気付けない)。
+        /// 確定できない値 (検証で弾かれる値) があれば保存しない。</para>
+        /// </summary>
+        internal bool TryRouteSaveKey(Key key, ModifierKeys modifiers, IInputElement? focused)
+        {
+            if (key != Key.S || modifiers is not (ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift))) return false;
+            var binding = InputBindings.OfType<KeyBinding>()
+                .FirstOrDefault(b => b.Key == key && b.Modifiers == modifiers && b.Command != null);
+            if (binding == null) return false;
+
+            if (!CommitPendingEdits(focused))
+            {
+                PileDesign.Services.MessageService.Show(
+                    "入力中の値を確定できないため、保存しませんでした。値を直してから、もう一度保存してください。",
+                    "保存", MessageBoxButton.OK, MessageBoxImage.Information);
+                return true;
+            }
+            if (binding.Command.CanExecute(binding.CommandParameter)) binding.Command.Execute(binding.CommandParameter);
+            return true;
+        }
+
+        /// <summary>
+        /// 編集中の表のセルと、打ちかけの欄を確定する。確定できたら true。
+        /// 表のセルは<b>先に</b>表の確定に任せる (CellEditEnding を通る。Undo の記録もそこ)。欄の書き戻しを直接呼ぶと
+        /// 表の確定を素通りする。表で確定したセルの欄はそこで書き戻し済みなので、あとの欄の確定は何もしない。
+        /// </summary>
+        internal bool CommitPendingEdits(IInputElement? focused)
+        {
+            foreach (var grid in Descendants<DataGrid>(this))
+            {
+                if (!grid.CommitEdit(DataGridEditingUnit.Cell, true) || !grid.CommitEdit(DataGridEditingUnit.Row, true))
+                    return false;
+            }
+            return focused is not TextBox tb || NumericInput.CommitPending(tb);
+        }
+
+        private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var nested in Descendants<T>(child)) yield return nested;
+            }
+        }
 
         private void SettlementMainInput_Click(object sender, RoutedEventArgs e)
         {

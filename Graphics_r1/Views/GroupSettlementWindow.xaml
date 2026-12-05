@@ -11,7 +11,8 @@
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         common:UndoKeys.RouteFromTextBoxes="True"
-        common:EscapeKeyBehavior.Enable="True">
+        common:EscapeKeyBehavior.Enable="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
     <!--
         群杭沈下の入力。もとはメイン画面の左ペイン (データタブ) の 1 タブだったが、
         他の解析条件 (基本設定・荷重・地盤・杭体) がすべて独立したウィンドウなのに
@@ -22,9 +23,13 @@
     <!-- 元に戻す・やり直し。この画面はメイン画面と同じモデルを直接編集するが、モードレスの別ウィンドウなので
          メイン画面のキー割り当ては届かない (以前は Ctrl+Z が入力欄の文字の取り消しにしか効かなかった)。
          入力欄にフォーカスがあっても届くよう RouteFromTextBoxes を付ける (打ちかけの欄は欄の文字の取り消しが先。他の入力画面と同じ) -->
+    <!-- 上書き保存・名前を付けて保存。この画面に保存ボタンは置かず (入力はその場でモデルに入り、閉じても残る)、
+         ファイルへの保存はメイン画面と同じキーで行う。打ちかけの欄・表のセルを確定してから保存する (Window_PreviewKeyDown) -->
     <Window.InputBindings>
         <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoCommand}" />
         <KeyBinding Key="Y" Modifiers="Control" Command="{Binding RedoCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveInputModelFileCommand}" />
+        <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SaveInputModelFileAsCommand}" />
     </Window.InputBindings>
     <Window.Resources>
         <conv:VisibilityConverter x:Key="VisibilityConverter"/>
@@ -1132,7 +1137,9 @@
 
                                     <DockPanel Grid.Row="2" Margin="8">
                                         <Button DockPanel.Dock="Right" Content="閉じる" Style="{StaticResource DialogCancelButtonStyle}" Click="Close_Click" Margin="8,0,0,0"/>
-                                        <TextBlock Text="入力の変更は随時反映されます。元に戻すには Ctrl+Z を使用してください。" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <!-- 保存ボタンが無いので、入力が残るのか・どう保存するのかを書く (以前は「随時反映」だけで、閉じたら消えるのかと聞かれた) -->
+                                        <TextBlock x:Name="FooterNote" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                   Text="入力はその場で反映され、閉じても残ります。取り消しは Ctrl+Z、ファイルへの保存は Ctrl+S (上書き保存) です。"/>
                                     </DockPanel>
 
                                     <!-- 旧: 群杭沈下解析実行ボタン (タブ全体下) は撤去。

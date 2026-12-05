@@ -330,6 +330,20 @@ namespace PileDesign.Common
         }
 
         /// <summary>
+        /// 欄で打ちかけの値を、フォーカスが外れたときと同じ手順 (数値の欄なら補正してから書き戻す) で確定する。
+        /// フォーカスを動かさずに確定したいとき (保存のキーなど) に使う。書き戻しが検証で弾かれたら false。
+        /// 補正を通さずに書き戻すと、空欄・範囲外の値が直されないまま入る。
+        /// </summary>
+        internal static bool CommitPending(TextBox tb)
+        {
+            var expr = tb.GetBindingExpression(TextBox.TextProperty);
+            if (expr is not { IsDirty: true }) return expr is not { HasError: true };
+            Correct(tb, writeBack: true);
+            if (expr.IsDirty) expr.UpdateSource();
+            return !expr.HasError;
+        }
+
+        /// <summary>
         /// 入力途中の文字列が「数値として続行可能」か判定。
         /// "" や "-" や "1." や "1E" や "1E-" などの編集途中も valid として返す。
         /// </summary>

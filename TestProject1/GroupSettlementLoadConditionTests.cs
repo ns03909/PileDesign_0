@@ -111,20 +111,126 @@ namespace TestProject1
                     window.UpdateLayout();
                     Assert.AreEqual("矩形荷重: 未設定", window.BeamRectLoadStatus.Text);
 
-                    // 画面の下に「元に戻すには Ctrl+Z」と書くので、この画面でも効くこと (モードレスなのでメイン画面の割り当ては届かない)
-                    foreach (var (key, command) in new[] { (System.Windows.Input.Key.Z, vm.UndoCommand), (System.Windows.Input.Key.Y, vm.RedoCommand) })
+                    // 画面の下に「取り消しは Ctrl+Z、ファイルへの保存は Ctrl+S」と書くので、この画面でも効くこと
+                    // (モードレスなのでメイン画面の割り当ては届かない)
+                    const System.Windows.Input.ModifierKeys ctrl = System.Windows.Input.ModifierKeys.Control;
+                    const System.Windows.Input.ModifierKeys ctrlShift = ctrl | System.Windows.Input.ModifierKeys.Shift;
+                    foreach (var (key, mods, command, what) in new (System.Windows.Input.Key, System.Windows.Input.ModifierKeys, System.Windows.Input.ICommand, string)[]
+                    {
+                        (System.Windows.Input.Key.Z, ctrl, vm.UndoCommand, "元に戻す"),
+                        (System.Windows.Input.Key.Y, ctrl, vm.RedoCommand, "やり直し"),
+                        (System.Windows.Input.Key.S, ctrl, vm.SaveInputModelFileCommand, "上書き保存"),
+                        (System.Windows.Input.Key.S, ctrlShift, vm.SaveInputModelFileAsCommand, "名前を付けて保存"),
+                    })
                     {
                         var binding = window.InputBindings.OfType<System.Windows.Input.KeyBinding>()
-                            .FirstOrDefault(b => b.Key == key && b.Modifiers == System.Windows.Input.ModifierKeys.Control);
-                        Assert.IsNotNull(binding, $"Ctrl+{key} を割り当てていません");
-                        Assert.AreSame(command, binding.Command, $"Ctrl+{key} が元に戻す・やり直しの命令につながっていません");
+                            .FirstOrDefault(b => b.Key == key && b.Modifiers == mods);
+                        Assert.IsNotNull(binding, $"{mods}+{key} を割り当てていません");
+                        Assert.AreSame(command, binding.Command, $"{mods}+{key} が{what}の命令につながっていません");
                     }
+                    StringAssert.Contains(window.FooterNote.Text, "Ctrl+S", "画面の下に保存のキーを書いていません");
                 }
                 finally { window.Close(); }
             }, out bool timedOut);
             if (timedOut) { Assert.Inconclusive("60 秒以内に終わらなかったためスキップ"); return; }
             if (captured != null) Assert.Fail($"{captured.GetType().Name}: {captured.Message}\n{captured.StackTrace}");
             Assert.AreEqual(2, rendered);
+        }
+
+        /// <summary>
+        /// 群杭沈下の画面で Ctrl+S / Ctrl+Shift+S を押すと保存の命令が走り、その前に<b>打ちかけの値を確定する</b>こと。
+        /// 値をモデルへ書くのはセルを出たとき・欄からフォーカスが外れたときなので、確定せずに保存すると、
+        /// 画面に出ている値がファイルに入らない (この画面は保存ボタンが無く、キーで保存する)。
+        /// </summary>
+        [TestMethod]
+        public void SaveKeys_CommitWhatIsBeingTypedBeforeSaving()
+        {
+            var (model, _) = IterativeBeamSettlementInvariantTests.Scene();
+            if (model == null) return;
+            var pgs = model.PileGroupSettlement;
+            var layer = pgs.SettlementSoilLayers.FirstOrDefault();
+            Assert.IsNotNull(layer, "前提: 沈下用の土層がある");
+            double typedEk = System.Math.Round(layer!.Ek) + 1234;
+            double typedTop = System.Math.Round(pgs.SoilLayersTopAltitude, 2) + 0.25;
+            var seen = new System.Collections.Generic.List<(string what, double ek, double top)>();
+            var captured = XamlSmokeTestSupport.RunOnStaThread(() =>
+            {
+                XamlSmokeTestSupport.EnsureApplicationResources();
+                var vm = new MainWindowViewModel { CurrentInputModel = model };
+                var window = new PileDesign.Views.GroupSettlementWindow
+                {
+                    DataContext = vm, ShowActivated = false,
+                    WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -20000, Top = -20000,
+                };
+                window.Show();
+                try
+                {
+                    window.GroupPileTabControl.SelectedItem = window.TabItemSettlementSoilLayers;
+                    window.UpdateLayout();
+
+                    // 実機ではファイルへ保存する。ここでは書かず、命令が走った時点のモデルの値を控える
+                    const System.Windows.Input.ModifierKeys ctrl = System.Windows.Input.ModifierKeys.Control;
+                    const System.Windows.Input.ModifierKeys ctrlShift = ctrl | System.Windows.Input.ModifierKeys.Shift;
+                    foreach (var (mods, what) in new[] { (ctrl, "上書き保存"), (ctrlShift, "名前を付けて保存") })
+                    {
+                        var binding = window.InputBindings.OfType<System.Windows.Input.KeyBinding>()
+                            .Single(b => b.Key == System.Windows.Input.Key.S && b.Modifiers == mods);
+                        binding.Command = new Probe(() => seen.Add((what, layer.Ek, pgs.SoilLayersTopAltitude)));
+                    }
+
+                    // 表のセルで打ちかけ → Ctrl+S
+                    var grid = window.DataGridSettlementSoilLayers;
+                    var column = grid.Columns.OfType<System.Windows.Controls.DataGridTextColumn>()
+                        .First(c => (c.Binding as System.Windows.Data.Binding)?.Path.Path == nameof(SettlementSoilLayer.Ek));
+                    grid.CurrentCell = new System.Windows.Controls.DataGridCellInfo(layer, column);
+                    Assert.IsTrue(grid.BeginEdit(), "前提: Ek のセルは編集できる");
+                    var cellBox = column.GetCellContent(layer) as System.Windows.Controls.TextBox;
+                    Assert.IsNotNull(cellBox, "前提: 編集中のセルは入力欄");
+                    cellBox!.Text = typedEk.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.AreNotEqual(typedEk, layer.Ek, "前提: 打ちかけの値はまだモデルに入っていない");
+                    Assert.IsTrue(window.TryRouteSaveKey(System.Windows.Input.Key.S, ctrl, cellBox));
+
+                    // 表の外の欄 (土層上端 Z) で打ちかけ → Ctrl+Shift+S
+                    var topBox = Descendants<System.Windows.Controls.TextBox>(window).Single(t =>
+                        t.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.ParentBinding.Path.Path
+                            == "CurrentInputModel.PileGroupSettlement.SoilLayersTopAltitude");
+                    topBox.Text = typedTop.ToString("+0.00;-0.00", System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.AreNotEqual(typedTop, pgs.SoilLayersTopAltitude, 1e-9, "前提: 打ちかけの値はまだモデルに入っていない");
+                    Assert.IsTrue(window.TryRouteSaveKey(System.Windows.Input.Key.S, ctrlShift, topBox));
+
+                    Assert.IsFalse(window.TryRouteSaveKey(System.Windows.Input.Key.S, System.Windows.Input.ModifierKeys.None, null),
+                        "S だけで保存の命令を走らせています");
+                    Assert.IsFalse(window.TryRouteSaveKey(System.Windows.Input.Key.S, System.Windows.Input.ModifierKeys.Alt | ctrl, null),
+                        "Ctrl+Alt+S で保存の命令を走らせています");
+                }
+                finally { window.Close(); }
+            }, out bool timedOut);
+            if (timedOut) { Assert.Inconclusive("60 秒以内に終わらなかったためスキップ"); return; }
+            if (captured != null) Assert.Fail($"{captured.GetType().Name}: {captured.Message}\n{captured.StackTrace}");
+
+            Assert.AreEqual(2, seen.Count, "保存の命令が走った回数が違います");
+            Assert.AreEqual("上書き保存", seen[0].what);
+            Assert.AreEqual(typedEk, seen[0].ek, 1e-9, "Ctrl+S で、表で打ちかけの値を確定せずに保存しました");
+            Assert.AreEqual("名前を付けて保存", seen[1].what);
+            Assert.AreEqual(typedTop, seen[1].top, 1e-9, "Ctrl+Shift+S で、欄に打ちかけの値を確定せずに保存しました");
+        }
+
+        private sealed class Probe(System.Action run) : System.Windows.Input.ICommand
+        {
+            public event System.EventHandler? CanExecuteChanged { add { } remove { } }
+            public bool CanExecute(object? parameter) => true;
+            public void Execute(object? parameter) => run();
+        }
+
+        private static System.Collections.Generic.IEnumerable<T> Descendants<T>(System.Windows.DependencyObject root)
+            where T : System.Windows.DependencyObject
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+                if (child is T match) yield return match;
+                foreach (var nested in Descendants<T>(child)) yield return nested;
+            }
         }
 
         /// <summary>
