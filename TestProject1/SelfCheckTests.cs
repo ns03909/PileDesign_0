@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using PileDesign.ViewModels;
+using System;
 using System.IO;
 
 namespace TestProject1
@@ -66,6 +67,31 @@ namespace TestProject1
             StringAssert.Contains(release, "-ArgumentList \"--self-check\"");
             StringAssert.Contains(release, "$proc.ExitCode -ne 0");
             StringAssert.Contains(release, SelfCheckRunner.ResultFileName);
+        }
+
+        /// <summary>
+        /// 発行した exe に使用期限が付いていることを、リリースの確認が起動の確認の結果で見る (2026-12-05)。
+        /// 組んだ日は Release のときだけ埋め込むので、埋まらないまま発行すると期限の無い版を配ることになり、
+        /// ビルドと全体テスト (Debug) では気づけない。
+        /// </summary>
+        [TestMethod]
+        public void TheReleaseCheckConfirmsThePublishedExeHasATerm()
+        {
+            string runner = TestSource.Read("Graphics_r1", "ViewModels", "SelfCheckRunner.cs");
+            StringAssert.Contains(runner, "Step($\"{TrialLinePrefix}{App.Trial?.Notice", "起動の確認の結果に使用期限を書いていません");
+
+            string release = File.ReadAllText(Path.Combine(TestSource.Dir(), "tools", "release-check.ps1"));
+            StringAssert.Contains(release, $"\"{SelfCheckRunner.TrialLinePrefix}\"", "release-check が使用期限の行を探していません (行の頭が食い違っています)");
+            StringAssert.Contains(release, "-notmatch \"まで使えます\"", "release-check が使用期限の付いていない発行を止めていません");
+            int check = release.IndexOf("-notmatch \"まで使えます\"", StringComparison.Ordinal);
+            int selfCheck = release.IndexOf("-ArgumentList \"--self-check\"", StringComparison.Ordinal);
+            Assert.IsTrue(selfCheck >= 0 && check > selfCheck, "使用期限の確認が起動の確認より前にあります (結果がまだありません)");
+
+            // 文言の食い違いで素通りしない: 期限付きの答えは「まで使えます」と言う
+            var running = PileDesign.Services.TrialPeriod.Check(new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 6), null);
+            StringAssert.Contains(running.Notice, "まで使えます");
+            var none = PileDesign.Services.TrialPeriod.Check(null, new DateOnly(2026, 12, 6), null);
+            Assert.IsFalse(none.Notice.Contains("まで使えます", StringComparison.Ordinal), "期限の無い版の答えを期限付きと読み違えます");
         }
     }
 }

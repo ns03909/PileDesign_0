@@ -114,6 +114,21 @@ namespace PileDesign
                     Log.Information("Startup file requested: {Path}", StartupFilePath);
                 }
 
+                // 使用期限 (2026-12-05、利用者の指定。Services/TrialPeriod.cs: 発行した日から 30 日)。
+                // 画面を作る前に見る。ファイルを開いたあとで止めると、開いた人には「落ちた」としか見えない。
+                // 判定するのは TrialPeriod 1 か所で、ここは答えを受け取って出すだけ (バージョン情報も同じ答えを出す)。
+                // 起動の確認は見た日の記録を書かない (利用者の置き場に触れない)。読むことはする
+                Trial = TrialPeriod.Now(DateOnly.FromDateTime(DateTime.Now), TrialPeriod.BuiltOn, record: !IsSelfCheck);
+                Log.Information("[使用期限] {Notice}", Trial.Notice);
+                if (Trial.State == TrialState.Expired)
+                {
+                    // 黙って閉じない。何も言わずに終わると、起動しない PC の人には壊れたようにしか見えない
+                    if (!IsSelfCheck)
+                        MessageService.Show(Trial.Notice, "使用期限", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    Shutdown(IsSelfCheck ? 1 : 0);
+                    return;
+                }
+
                 // .pdj 関連付けの自動パス追従:
                 // 既に登録済みで、かつ登録パスが現在の exe と違う場合 (= exe を移動 or 別フォルダに更新)
                 // のみサイレントに再登録する。未登録なら何もしない (勝手な登録は避ける)。
@@ -181,6 +196,12 @@ namespace PileDesign
 
         /// <summary>起動の確認として起動したか。</summary>
         public static bool IsSelfCheck => SelfCheckDirectory != null;
+
+        /// <summary>
+        /// 起動したときの使用期限の答え (<see cref="TrialPeriod"/>)。起動を通っていない (テストで画面だけ作った) ときは null。
+        /// バージョン情報と起動の確認の報告はこれを出す (判定し直すと、見た日の記録を書いたり、起動と答えが食い違ったりする)。
+        /// </summary>
+        public static TrialVerdict? Trial { get; private set; }
 
         /// <summary>
         /// 起動時の案内ダイアログを表示し、選ばれた入口へ送る。

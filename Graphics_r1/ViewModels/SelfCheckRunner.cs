@@ -30,6 +30,9 @@ namespace PileDesign.ViewModels
         /// <summary>出力した計算書の名前 (出力先フォルダに置く)。</summary>
         internal const string ReportFileName = "self-check-report.docx";
 
+        /// <summary>結果に書く使用期限の行の頭。release-check はこの行が「まで使えます」(期限が付いている) であることを見る。</summary>
+        internal const string TrialLinePrefix = "使用期限: ";
+
         /// <summary>水平解析を待つ上限。</summary>
         private static readonly TimeSpan AnalysisTimeout = TimeSpan.FromMinutes(10);
 
@@ -63,6 +66,8 @@ namespace PileDesign.ViewModels
             {
                 Directory.CreateDirectory(outDir);
                 Step($"版 {AppInfo.Version}・実行ファイル {Environment.ProcessPath}");
+                // 使用期限 (2026-12-05)。発行した版に期限が付いているか (組んだ日が埋まったか) を release-check がこの行で確かめる
+                Step($"{TrialLinePrefix}{App.Trial?.Notice ?? "起動を通っていないため判定していません"}");
 
                 // 1. 例題を開く (画面の「計算例」と同じ入口)
                 await vm.Example3_1Command.ExecuteAsync(null);

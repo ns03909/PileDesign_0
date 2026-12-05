@@ -93,7 +93,7 @@ namespace TestProject1
         [TestMethod]
         public void AboutWindow_OpensAndShowsVersionAndPaths()
         {
-            string? version = null, logPath = null, buildDate = null;
+            string? version = null, logPath = null, buildDate = null, trial = null;
 
             var captured = XamlSmokeTestSupport.RunOnStaThread(() =>
             {
@@ -102,6 +102,7 @@ namespace TestProject1
                 {
                     version = Find<TextBlock>(window, "VersionText")?.Text;
                     buildDate = Find<TextBlock>(window, "BuildDateText")?.Text;
+                    trial = Find<TextBlock>(window, "TrialText")?.Text;
                     logPath = Find<TextBox>(window, "LogPathText")?.Text;
                 }
                 finally
@@ -120,6 +121,9 @@ namespace TestProject1
 
             StringAssert.Contains(version, MainWindowViewModel.AppVersion, "版が表示されていない");
             Assert.IsFalse(string.IsNullOrWhiteSpace(buildDate), "ビルド日が空");
+            // 使用期限 (2026-12-05)。手元の組み (Debug) では「使用期限はありません」、発行した版では「…まで使えます」
+            Assert.IsTrue(trial != null && (trial.Contains("使用期限", StringComparison.Ordinal) || trial.Contains("まで使えます", StringComparison.Ordinal)),
+                $"使用期限が表示されていない: {trial}");
             StringAssert.Contains(logPath, "PileDesign", "ログの保存先が表示されていない");
         }
 

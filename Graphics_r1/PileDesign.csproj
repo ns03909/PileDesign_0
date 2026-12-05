@@ -40,6 +40,17 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <!-- 組んだ日。使用期限 (Services/TrialPeriod.cs。組んだ日から 30 日) がここから数える (2026-12-05、利用者の指定)。
+       Release のときだけ埋める。手元の組み (Debug) やテストに入れると、直している最中に期限で止まるうえ、
+       日が変わるたびに全体を組み直すことになる。埋まっていない組みは「期限を持たない」と読む。
+       発行 (FolderProfile) は Release なので、発行した版には必ず埋まる (release-check が起動の確認の報告で確かめる)。 -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildDate</_Parameter1>
+      <_Parameter2>$([System.DateTime]::Now.ToString("yyyy-MM-dd"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <!-- 配布に要らないファイルを発行から外す (2026-10-25)。
        - 参照パッケージの説明書き (Microsoft.Web.WebView2.*.xml)。開発用で、実行には使わない
        - ネイティブ DLL のデバッグ情報 (libSkiaSharp.pdb 96 MB・libHarfBuzzSharp.pdb 23 MB)。パッケージが

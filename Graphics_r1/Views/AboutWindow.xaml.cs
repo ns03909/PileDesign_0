@@ -65,6 +65,7 @@ namespace PileDesign.Views
 
             VersionText.Text = $"バージョン {MainWindowViewModel.AppVersion}";
             BuildDateText.Text = DescribeBuildDate();
+            TrialText.Text = DescribeTrial();
             RuntimeText.Text = $".NET {Environment.Version}　/　{(Environment.Is64BitProcess ? "64 ビット" : "32 ビット")}";
             LogPathText.Text = AppLog.LogDirectory;
             AutoSavePathText.Text = AutoSaveFolder();
@@ -103,6 +104,16 @@ namespace PileDesign.Views
                 return "(不明)";
             }
         }
+
+        /// <summary>
+        /// 使用期限 (2026-12-05)。起動したときの答え (<see cref="App.Trial"/>) をそのまま出す。
+        /// <para>ここで判定し直さない。読み直すと見た日の記録を書くうえ、窓を開いた日で数え直して起動と答えが食い違いうる。
+        /// 起動を通っていない (テストで画面だけ作った) ときだけ、記録を読み書きしない判定で埋める。</para>
+        /// </summary>
+        internal static string DescribeTrial()
+            => App.Trial?.Notice
+               ?? PileDesign.Services.TrialPeriod.Check(
+                      PileDesign.Services.TrialPeriod.BuiltOn, DateOnly.FromDateTime(DateTime.Now), seen: null).Notice;
 
         private static string AutoSaveFolder() => PileDesign.Common.AppDataPaths.Sub("AutoSave");
 

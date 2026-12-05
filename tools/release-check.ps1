@@ -17,7 +17,9 @@
          見出しだけのページ・図と図の題 / 表題と表の泣き別れ・はみ出し・省いた図を調べる。Word が要る
       6. 発行した exe の起動の確認 (PileDesign.exe --self-check)。例題を開く・水平解析する・検定する・計算書を出すまでを
          画面と同じ入口で通し、終了コードで合否を見る。単一ファイル・自己完結の形で初めて出る問題 (同梱の例題・フォント・
-         ネイティブのライブラリが見つからないなど) は、ビルドと全体テストでは見えない
+         ネイティブのライブラリが見つからないなど) は、ビルドと全体テストでは見えない。
+         あわせて、発行した exe に使用期限 (組んだ日から 30 日) が付いていることを起動の確認の結果で見る
+         (組んだ日は Release のときだけ埋め込むので、埋まっていないと期限の無い版を配ることになる)
       7. 代表モデルの性能 (tools/perf-check.ps1)。水平解析・計算書の出力・保存の所要時間と最大メモリを基準
          (tools/perf-baseline.json) と比べる。基準を取った PC と違う PC では測って記録するだけ
 
@@ -150,6 +152,14 @@ $selfCheckResult = Join-Path $selfCheckDir "self-check-result.txt"
 if (Test-Path $selfCheckResult) { Get-Content $selfCheckResult -Encoding UTF8 | ForEach-Object { Write-Host "    $_" } }
 if ($proc.ExitCode -ne 0) { Fail "発行した exe の起動の確認が通りません (終了コード $($proc.ExitCode))。上の結果とログを見てください。" }
 Ok "発行した exe の起動の確認 (例題を開く・解析する・検定する・計算書を出す)"
+
+# 発行した exe に使用期限が付いているか (Services/TrialPeriod.cs。組んだ日は Release のときだけ埋め込む)。
+# 埋まっていないと「この版に使用期限はありません」と出る。期限の無い版を配らない
+$trialLine = @(Get-Content $selfCheckResult -Encoding UTF8 | Where-Object { $_ -match "使用期限: " }) | Select-Object -First 1
+if (-not $trialLine -or $trialLine -notmatch "まで使えます") {
+    Fail "発行した exe に使用期限が付いていません: $trialLine`n組んだ日 (BuildDate) が埋め込まれているか、PileDesign.csproj と発行の設定 (Release) を見てください。"
+}
+Ok "発行した exe の使用期限 ($(($trialLine -split '使用期限: ')[-1]))"
 
 Write-Host ""
 Write-Host "リリースの確認がすべて通りました (版 $version)。発行先: $publishDir" -ForegroundColor Green
