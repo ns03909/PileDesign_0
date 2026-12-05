@@ -427,6 +427,22 @@ namespace PileDesign.ViewModels
         [ObservableProperty]
         private bool _isAnalysisExecuted;
 
+        // 保存ボタンの有効・無効は CanSave の材料 (解析を終えたか・解析中か) が変わったときに知らせて更新する。
+        // 自前の RelayCommand は WPF の再評価 (CommandManager.RequerySuggested) につながっておらず、知らせないと
+        // ボタンは束縛した時点 (画面を開いた時点) の可否のまま動かない。2026-10-11 に CanSave を足したとき知らせておらず、
+        // 前回の結果がないまま開いて解析すると、保存ボタンが現れても押せなかった (Ctrl+Enter だけは確定できた)
+        partial void OnIsAnalysisExecutedChanged(bool value) => NotifyCanSaveChanged();
+        partial void OnIsAnalysisRunningChanged(bool value) => NotifyCanSaveChanged();
+
+        private void NotifyCanSaveChanged()
+        {
+            if (OkCommand is not PileDesign.ViewModels.RelayCommand ok) return;
+            // ボタンは UI スレッドの持ち物。解析の続き (await のあと) は通常 UI スレッドで走るが、そうでないときは UI スレッドへ回す
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess()) ok.RaiseCanExecuteChanged();
+            else dispatcher.BeginInvoke(new Action(ok.RaiseCanExecuteChanged));
+        }
+
         [ObservableProperty]
         private double _currentProgress;
 
