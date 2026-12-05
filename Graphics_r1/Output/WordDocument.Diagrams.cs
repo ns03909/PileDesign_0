@@ -713,6 +713,12 @@ diameterSelector,
             // 旧形式から復元した群杭沈下量は、計算して得た値と区別して書く
             if (rec?.IsConvergenceUnknown == true)
                 AddTableNote(body, "※ " + PileDesign.Services.LegacySettlementMigration.UnknownConvergenceReason + "。");
+            // 基礎梁ありは、単杭沈下も群杭沈下も再配分後の杭頭荷重での値 (柱軸力での単杭沈下量とは一致しない)
+            if (rec is { IncludesSinglePile: true })
+                AddTableNote(body, "※ 群杭沈下解析（基礎梁あり）は、杭頭ばねを単杭沈下と群杭沈下のばねの直列として基礎梁で荷重を再配分している。"
+                    + "この表の単杭沈下量・群杭沈下量はどちらも再配分後の杭頭荷重での値で、合計沈下量は基礎梁モデルの杭頭の沈下量と (収束の許容差の範囲で) 一致する。");
+            else if (rec is { IsLegacyBeamAware: true })
+                AddTableNote(body, "※ " + PileDesign.Services.LegacySettlementMigration.LegacyBeamAwareReportNote);
         }
 
         /// <summary>

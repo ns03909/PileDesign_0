@@ -1989,15 +1989,12 @@ namespace PileDesign.ViewModels
         /// <summary>
         /// 個別矩形（基礎梁考慮）反復解析の CaseRecord から指定杭の沈下量 (mm) を取得。
         /// 荷重ケース名で CaseRecord を選ぶ。記録が無い・記録にその杭が無ければ NaN (描かない。以前は 0)。
+        /// 杭頭の沈下 (単杭沈下を含めて解いた記録は単杭沈下と群杭沈下の和) を描く。
         /// </summary>
         private double GetBeamAwareCaseSettlement(PileLayoutDataItem pile, string loadCaseName)
         {
             var rec = ResolveBeamAwareCaseRecord(loadCaseName);
-            if (rec == null) return double.NaN;
-            if (rec.PileSettlements_mm != null
-                && rec.PileSettlements_mm.TryGetValue(pile.PileNo, out double v))
-                return v;
-            return double.NaN;
+            return rec?.PileHeadSettlement_mm(pile.PileNo) ?? double.NaN;
         }
 
         /// <summary>

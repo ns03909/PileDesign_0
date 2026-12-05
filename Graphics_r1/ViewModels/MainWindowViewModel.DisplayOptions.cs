@@ -2697,8 +2697,9 @@ namespace PileDesign.ViewModels
                 {
                     foreach (var pile in CurrentInputModel.PileLayoutItems)
                     {
-                        // 記録に無い杭は入れない (描かない)。以前は沈下 0 として入れ、沈下していない杭に見えた
-                        if (!rec.PileSettlements_mm.TryGetValue(pile.PileNo, out double settlement)) continue;
+                        // 記録に無い杭は入れない (描かない)。以前は沈下 0 として入れ、沈下していない杭に見えた。
+                        // 沈下は杭頭の沈下 (単杭沈下を含めて解いた記録は単杭沈下と群杭沈下の和)
+                        if (rec.PileHeadSettlement_mm(pile.PileNo) is not { } settlement) continue;
                         rec.PileReactions_kN.TryGetValue(pile.PileNo, out double reaction);
                         synth.PileResults.Add(new FEM.VerticalBeamPileResult(
                             pile.No, pile.X, pile.Y, reaction, reaction, settlement));

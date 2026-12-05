@@ -1395,6 +1395,7 @@ namespace PileDesign.Output
                 $"検定項目 {items.Count} 件（OK {judged.Count - ng} 件 / NG {ng} 件）。"
                 + $"応答値は沈下検討の対象（{basis}）の沈下量から求めた、すべての杭頭の組の変形角 |ΔS| / 杭間の水平距離 の最大値、"
                 + $"限界値は使用限界の変形角 {limit:E3} rad である（常時荷重による即時沈下。杭基礎では圧密沈下は生じない）。");
+            AddBeamAwareSettlementNote(body);
             foreach (var u in items.Where(i => i.IsUnavailable))
                 AddText(body, $"{u.LoadCaseName}: 検定できなかった（{u.UnavailableReason}）。");
 
@@ -1514,6 +1515,7 @@ namespace PileDesign.Output
                 + (inputModel.FundamentalInput?.SettlementDesignIncludesGroup ?? true
                     ? "群杭沈下解析（長期）の結果がない杭は、群杭沈下を足せないため検定不能とした。"
                     : ""));
+            AddBeamAwareSettlementNote(body);
 
             AddTableCaption(body, "検定結果（杭の沈下量）");
 
@@ -1546,6 +1548,22 @@ namespace PileDesign.Output
 
             body.Append(table);
             AddTableNote(body, "※ 検定比 = 沈下量 / 許容沈下量。");
+        }
+
+        /// <summary>
+        /// 沈下の検定 (沈下量・杭頭変形角) が群杭沈下解析（基礎梁あり）の結果を使うとき、その沈下量が何かを書く。
+        /// 基礎梁ありは単杭沈下も杭頭ばねに含めて荷重を再配分するので、足す単杭沈下は常時軸力での値ではなく
+        /// 再配分後の杭頭荷重での値になる。以前の版の解き方の結果なら、そのことと再解析が必要なことを書く。
+        /// </summary>
+        private void AddBeamAwareSettlementNote(Body body)
+        {
+            if (!Services.PileSettlementComposition.IncludesGroup(inputModel)) return;
+            var beamAware = Services.PileSettlementComposition.LongTermRecords(inputModel).Where(r => r.IsBeamAware).ToList();
+            if (beamAware.Any(r => r.IncludesSinglePile))
+                AddText(body, "群杭沈下解析（基礎梁あり）の結果による行の沈下量は、杭頭ばねを単杭沈下と群杭沈下のばねの直列として"
+                    + "基礎梁で荷重を再配分した後の、杭頭荷重での単杭沈下量と群杭沈下量の和である。");
+            if (beamAware.Any(r => r.IsLegacyBeamAware))
+                AddText(body, Services.LegacySettlementMigration.LegacyBeamAwareReportNote);
         }
 
         /// <summary>検定できなかった項目の件数の注記 (0 件なら空)。</summary>

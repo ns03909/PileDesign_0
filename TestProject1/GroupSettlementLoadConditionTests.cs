@@ -111,6 +111,14 @@ namespace TestProject1
                     window.UpdateLayout();
                     Assert.AreEqual("矩形荷重: 未設定", window.BeamRectLoadStatus.Text);
 
+                    // 杭頭ばねに単杭沈下の荷重-沈下曲線を使うので、単杭沈下解析が済んでいるかを準備に出す
+                    vm.IsVerticalAnalysisDone = false;
+                    window.UpdateLayout();
+                    StringAssert.StartsWith(window.BeamSinglePileStatus.Text, "単杭沈下解析: 未実行", "単杭沈下解析をしていないことを準備に出していません");
+                    vm.IsVerticalAnalysisDone = true;
+                    window.UpdateLayout();
+                    Assert.AreEqual("単杭沈下解析: 実行済み", window.BeamSinglePileStatus.Text);
+
                     // 画面の下に「取り消しは Ctrl+Z、ファイルへの保存は Ctrl+S」と書くので、この画面でも効くこと
                     // (モードレスなのでメイン画面の割り当ては届かない)
                     const System.Windows.Input.ModifierKeys ctrl = System.Windows.Input.ModifierKeys.Control;

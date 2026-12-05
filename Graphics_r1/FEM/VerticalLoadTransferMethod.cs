@@ -1277,31 +1277,68 @@ namespace PileDesign.FEM
             // 荷重でソートされたリストを作成
             var sortedList = LoadDisplacements.OrderBy(ld => ld.PileTopLoad).ToList();
 
-            // 範囲外チェック
-            if (pileTopForce <= sortedList[0].PileTopLoad)
+            var at = InterpolateAtLoad(sortedList, pileTopForce);
+            if (at is not { } p)
             {
-                // 最小荷重以下の場合は最小値を返す (最小荷重より小さければ範囲外 = 引抜き側の端の値)
-                beyondCurve = pileTopForce < sortedList[0].PileTopLoad;
-                var result = Vector<double>.Build.Dense(nodesCount);
-                result[0] = sortedList[0].DD0s / 1000.0; // mm -> m
-                result[^2] = sortedList[0].DDns / 1000.0; // mm -> m
-                return result;
+                // 範囲内のはずなのに、どの区間にも入らなかった。軸力が数値でない (NaN) と
+                // 比較がすべて偽になるのでここへ来る。呼び出し側は null を受けて「何もしない」ので、沈下量は前回の値が
+                // そのまま残る。黙って古い値が残るのが一番わかりにくいので、知らせる
+                string note = double.IsFinite(pileTopForce)
+                    ? $"軸力 {pileTopForce:F0} kN に対する沈下量を荷重-沈下曲線から求められませんでした。沈下量を更新できませんでした。"
+                    : "軸力が数値でないため、沈下量を荷重-沈下曲線から求められませんでした。沈下量を更新できませんでした。";
+                if (!Warnings.Contains(note)) Warnings.Add(note);
+                return null;
             }
 
+            // 最大荷重を超えたときは端の値を返す。曲線が途中で終わっている (極限状態に達した) と
+            // 沈下量を小さく見積もるので、端の値を使ったことは Warnings で知らせる
+            if (p.AboveCurve)
+            {
+                string note = $"軸力 {pileTopForce:F0} kN は荷重-沈下曲線の範囲 (最大 {sortedList[^1].PileTopLoad:F0} kN) を超えています。曲線の端の沈下量を使いました。";
+                if (!Warnings.Contains(note)) Warnings.Add(note);
+            }
+            beyondCurve = p.BeyondCurve;
+            var result = Vector<double>.Build.Dense(nodesCount);
+            result[0] = p.DD0s / 1000.0; // mm -> m
+            result[^2] = p.DDns / 1000.0; // mm -> m
+            return result;
+        }
+
+        /// <summary>
+        /// 荷重-沈下曲線 (<paramref name="curve"/>) から、杭頭荷重 <paramref name="pileTopForce"/> [kN] での杭頭沈下量 [m] を求める。
+        /// 単杭沈下量 (<see cref="GetDisplacementForGivenLoad(double, out bool)"/> の杭頭の値) と<b>同じ補間</b>
+        /// (<see cref="InterpolateAtLoad"/>) で、群杭沈下解析（基礎梁あり）が、再配分した杭頭荷重での単杭沈下を求めるのに使う。
+        /// 曲線が 2 点に満たない・荷重が数値でないときは null。
+        /// 荷重が曲線の最大荷重を超えるときは端の値を返し <paramref name="aboveCurve"/> を立てる (実際の沈下はそれより大きい)。
+        /// </summary>
+        public static double? PileTopSettlementAt(IEnumerable<LoadDisplacement>? curve, double pileTopForce, out bool aboveCurve)
+        {
+            aboveCurve = false;
+            var sorted = curve?.OrderBy(ld => ld.PileTopLoad).ToList();
+            if (sorted == null || sorted.Count < 2) return null;
+            if (InterpolateAtLoad(sorted, pileTopForce) is not { } p) return null;
+            aboveCurve = p.AboveCurve;
+            return p.DD0s / 1000.0; // mm -> m
+        }
+
+        /// <summary>
+        /// 荷重で並べた曲線 (2 点以上) を杭頭荷重で線形補間した、杭頭 (DD0s) と先端 (DDns) の沈下量 [mm]。
+        /// 最小荷重以下・最大荷重以上は端の値 (BeyondCurve: 端より外。AboveCurve: そのうち最大荷重より大きい側)。
+        /// 荷重が数値でなければ null (比較がすべて偽になり、どの区間にも入らない)。
+        /// 単杭沈下量と群杭沈下解析（基礎梁あり）の単杭沈下が同じ値になるよう、補間はここ 1 か所に置く。
+        /// </summary>
+        private static (double DD0s, double DDns, bool BeyondCurve, bool AboveCurve)? InterpolateAtLoad(
+            List<LoadDisplacement> sortedList, double pileTopForce)
+        {
+            // 最小荷重以下の場合は最小値を返す (最小荷重より小さければ範囲外 = 引抜き側の端の値)
+            if (pileTopForce <= sortedList[0].PileTopLoad)
+                return (sortedList[0].DD0s, sortedList[0].DDns, pileTopForce < sortedList[0].PileTopLoad, false);
+
+            // 最大荷重以上の場合は最大値を返す
             if (pileTopForce >= sortedList[^1].PileTopLoad)
             {
-                // 最大荷重以上の場合は最大値を返す。曲線が途中で終わっている (極限状態に達した) と
-                // 沈下量を小さく見積もるので、端の値を使ったことは Warnings で知らせる
-                if (pileTopForce > sortedList[^1].PileTopLoad)
-                {
-                    beyondCurve = true;
-                    string note = $"軸力 {pileTopForce:F0} kN は荷重-沈下曲線の範囲 (最大 {sortedList[^1].PileTopLoad:F0} kN) を超えています。曲線の端の沈下量を使いました。";
-                    if (!Warnings.Contains(note)) Warnings.Add(note);
-                }
-                var result = Vector<double>.Build.Dense(nodesCount);
-                result[0] = sortedList[^1].DD0s / 1000.0; // mm -> m
-                result[^2] = sortedList[^1].DDns / 1000.0; // mm -> m
-                return result;
+                bool above = pileTopForce > sortedList[^1].PileTopLoad;
+                return (sortedList[^1].DD0s, sortedList[^1].DDns, above, above);
             }
 
             // 線形補間
@@ -1315,23 +1352,8 @@ namespace PileDesign.FEM
                     double ratio = (pileTopForce - lower.PileTopLoad) / (upper.PileTopLoad - lower.PileTopLoad);
                     double d0s = lower.DD0s + ratio * (upper.DD0s - lower.DD0s);
                     double dns = lower.DDns + ratio * (upper.DDns - lower.DDns);
-
-                    var result = Vector<double>.Build.Dense(nodesCount);
-                    result[0] = d0s / 1000.0; // mm -> m
-                    result[^2] = dns / 1000.0; // mm -> m
-                    return result;
+                    return (d0s, dns, false, false);
                 }
-            }
-
-            // 範囲内のはずなのに、どの区間にも入らなかった。軸力が数値でない (NaN) と
-            // 比較がすべて偽になるのでここへ来る。上の 2 つの範囲外チェックも同じ理由で
-            // 素通りする。呼び出し側は null を受けて「何もしない」ので、沈下量は前回の値が
-            // そのまま残る。黙って古い値が残るのが一番わかりにくいので、知らせる
-            {
-                string note = double.IsFinite(pileTopForce)
-                    ? $"軸力 {pileTopForce:F0} kN に対する沈下量を荷重-沈下曲線から求められませんでした。沈下量を更新できませんでした。"
-                    : "軸力が数値でないため、沈下量を荷重-沈下曲線から求められませんでした。沈下量を更新できませんでした。";
-                if (!Warnings.Contains(note)) Warnings.Add(note);
             }
             return null;
         }

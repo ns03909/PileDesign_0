@@ -204,7 +204,12 @@
                                                     ElementStyle="{StaticResource RightAlignedCell}"/>
                                 <DataGridTextColumn Header="ばね [kN/m]" Binding="{Binding SpringStiffness_kN_per_m, StringFormat=E2}" Width="110"
                                                     ElementStyle="{StaticResource RightAlignedCell}"/>
-                                <DataGridTextColumn Header="沈下量 [mm]" Binding="{Binding Settlement_mm, StringFormat=F2}" Width="100"
+                                <!-- 杭頭ばねは群杭沈下と単杭沈下の直列。合計 = 群杭沈下 + 単杭沈下 (どちらも再配分後の荷重で) -->
+                                <DataGridTextColumn Header="群杭沈下 [mm]" Binding="{Binding SteinbrennerSettlementText}" SortMemberPath="SteinbrennerSettlement_mm" Width="100"
+                                                    ElementStyle="{StaticResource RightAlignedCell}"/>
+                                <DataGridTextColumn Header="単杭沈下 [mm]" Binding="{Binding SinglePileSettlementText}" SortMemberPath="SinglePileSettlement_mm" Width="100"
+                                                    ElementStyle="{StaticResource RightAlignedCell}"/>
+                                <DataGridTextColumn Header="沈下量（合計） [mm]" Binding="{Binding Settlement_mm, StringFormat=F2}" Width="130"
                                                     ElementStyle="{StaticResource RightAlignedCell}"/>
                             </common:EnhancedDataGrid.Columns>
                         </common:EnhancedDataGrid>

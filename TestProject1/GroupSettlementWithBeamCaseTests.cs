@@ -32,6 +32,7 @@ namespace TestProject1
                 r.PileReactions[no] = 100;
                 r.BeamSettlement[no] = 0.001;
                 r.SteinbrennerSettlement[no] = 0.002;
+                r.SinglePileSettlement[no] = 0.0005;
                 r.SpringStiffness[no] = 5000;
             }
             return r;

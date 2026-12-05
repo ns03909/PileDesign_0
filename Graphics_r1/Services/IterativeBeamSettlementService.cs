@@ -14,14 +14,22 @@ namespace PileDesign.Services
     /// アルゴリズム (Picard 反復):
     ///   1. Pi 初期 = 杭の柱軸力 (Ppi)
     ///   2. Pi を各杭の支配面積 (一辺=√π·r、円と等価面積) に矩形荷重として作用させ、
-    ///      Steinbrenner で各杭位置の沈下 S1i を算出
-    ///   3. 杭頭ばね剛性 ki = Pi / S1i (零除算/負ばね対策あり)
-    ///   4. 線形ばね基礎梁モデルを構築 (各杭頭に ki、外部荷重 Ppi を作用)、解いて S2i を取得
-    ///   5. |S2 − S1| / max|S| が許容値以下なら収束、そうでなければ Pi := ki·S2i で 2 へ
+    ///      Steinbrenner で各杭位置の群杭沈下 S1i を算出
+    ///   3. 単杭沈下解析の荷重-沈下曲線から、杭頭荷重 Pi での単杭沈下 Ssi を求める
+    ///   4. 杭頭ばね剛性 ki = Pi / (S1i + Ssi) (群杭沈下と単杭沈下のばねを直列。零除算/負ばね対策あり)
+    ///   5. 線形ばね基礎梁モデルを構築 (各杭頭に ki、外部荷重 Ppi を作用)、解いて S2i を取得
+    ///   6. |S2 − (S1 + Ss)| / max|S| が許容値以下なら収束、そうでなければ Pi := ki·S2i で 2 へ
     ///
-    /// 単杭沈下解析 (LoadDisplacements) を必要としない (= VerticalBeamCalculationViewModel
-    /// とは独立) 線形ばね解析。VerticalBeamModelling は流用するが、SpringCurves は使わず
-    /// 各反復で ki を直接 SetKe で書き換える。
+    /// 収束した S2i は杭頭の<b>合計の沈下 (単杭沈下＋群杭沈下)</b>。内訳として、再配分後の荷重での S1i・Ssi も返す。
+    ///
+    /// <para>2026-12-06 まで、杭頭ばねは群杭沈下だけから決めていた (ki = Pi / S1i)。単杭沈下 (杭自身の沈下) の柔らかさは
+    /// 再配分に入らず、検定は「柱軸力での単杭沈下 + 再配分後の群杭沈下」という<b>別々の荷重配分の沈下の和</b>を
+    /// 設計値にしていた。単杭沈下の大きい杭ほど荷重が周りへ逃げる効果が入らない。利用者の判断で、
+    /// 2 つのばねを直列にして再配分する解き方に改めた。</para>
+    ///
+    /// VerticalBeamModelling は流用するが、その SpringCurves (単杭沈下（基礎梁考慮）の非線形ばね) は使わず
+    /// 各反復で ki を直接 SetKe で書き換える。単杭沈下は単杭沈下量と同じ補間
+    /// (<see cref="VerticalLoadTransferMethod.PileTopSettlementAt"/>) で求める。
     /// </summary>
     public class IterativeBeamSettlementResult
     {
@@ -53,10 +61,13 @@ namespace PileDesign.Services
         /// <summary>収束時の杭頭ばね剛性 ki (kN/m)。Key = PileNo</summary>
         public Dictionary<int, double> SpringStiffness { get; set; } = [];
 
-        /// <summary>収束時の Steinbrenner 沈下 S1i (m)。Key = PileNo</summary>
+        /// <summary>収束時の Steinbrenner 沈下 S1i (m)。群杭沈下の分 (再配分後の荷重で)。Key = PileNo</summary>
         public Dictionary<int, double> SteinbrennerSettlement { get; set; } = [];
 
-        /// <summary>収束時の基礎梁モデル沈下 S2i (m)。Key = PileNo (実用上の最終沈下)</summary>
+        /// <summary>収束時の単杭沈下 Ssi (m)。再配分後の杭頭荷重 Pi で荷重-沈下曲線から求めた値。Key = PileNo</summary>
+        public Dictionary<int, double> SinglePileSettlement { get; set; } = [];
+
+        /// <summary>収束時の基礎梁モデル沈下 S2i (m)。単杭沈下＋群杭沈下の合計。Key = PileNo (実用上の最終沈下)</summary>
         public Dictionary<int, double> BeamSettlement { get; set; } = [];
 
         /// <summary>収束後の矩形荷重 (確定 QA = Pi、Linked付き)。Steinbrenner グリッド描画に流用可。</summary>
@@ -91,6 +102,20 @@ namespace PileDesign.Services
             lines.Add("");
             lines.Add("余分な矩形を削除するか、群杭沈下ウィンドウの「荷重条件」タブで「杭ごとの矩形を作り直す」を押してください。");
             return string.Join("\n", lines);
+        }
+
+        /// <summary>
+        /// 単杭沈下の荷重-沈下曲線 (2 点以上) が無い杭があれば、その理由。全杭にあれば null。
+        /// 杭頭ばねに単杭沈下を群杭沈下と直列に入れるので、単杭沈下解析を先に済ませておく必要がある。
+        /// 解析画面が実行前に、解析本体が解く前に同じものを見る。
+        /// </summary>
+        public static string? DescribeMissingSinglePileCurves(InputModel inputModel, IEnumerable<PileLayoutDataItem> piles)
+        {
+            var missing = piles.Where(p => (p.SoilPileAt(inputModel)?.LoadDisplacements?.Count ?? 0) < 2)
+                .Select(p => p.PileNo).OrderBy(n => n).ToList();
+            if (missing.Count == 0) return null;
+            return $"単杭沈下の結果 (荷重-沈下曲線) がない杭があります (杭No.{string.Join(", ", missing.Take(20))}{(missing.Count > 20 ? " ほか" : "")})。"
+                + "群杭沈下解析（基礎梁あり）は単杭沈下を杭頭ばねに含めて荷重を再配分するので、単杭沈下解析を先に実行してください。";
         }
 
         /// <summary>釣合いの相対誤差の許容値。線形の連立方程式を解き切っていれば丸め誤差の大きさに収まる。</summary>
@@ -238,10 +263,21 @@ namespace PileDesign.Services
                 return result;
             }
 
+            // 単杭沈下の荷重-沈下曲線 (杭頭ばねに群杭沈下と直列に入れる)。無い杭があれば解かない。
+            // 群杭沈下だけで解くと、単杭沈下の大きい杭から荷重が逃げる効果が入らない (利用者の判断で、代わりに解くことはしない)
+            if (DescribeMissingSinglePileCurves(inputModel, piles.Where(p => halfDx.ContainsKey(p.PileNo))) is { } missingCurves)
+            {
+                result.Fail(missingCurves);
+                return result;
+            }
+            var singleCurves = piles.Where(p => halfDx.ContainsKey(p.PileNo))
+                .ToDictionary(p => p.PileNo, p => p.SoilPileAt(inputModel)!.LoadDisplacements);
+
             // 初期 Pi = Ppi (柱軸力)。Ppi に存在しない杭は 0 として扱う。
             var Pi = piles.ToDictionary(p => p.PileNo,
                                        p => initialPpi.TryGetValue(p.PileNo, out double v) ? v : 0.0);
             var S1 = new Dictionary<int, double>();
+            var Ss = new Dictionary<int, double>();
             var S2 = new Dictionary<int, double>();
             var ki = new Dictionary<int, double>();
 
@@ -317,21 +353,51 @@ namespace PileDesign.Services
                     S1[pile.PileNo] = Steinnbrener.CalcSettlement(pt, rectLoads, effectiveLayers);
                 }
 
-                // 3. ki = Pi / S1 (零除算・負ばね対策のクランプ)
+                // 3. 杭頭荷重 Pi での単杭沈下 Ss (荷重-沈下曲線。単杭沈下量と同じ補間)。
+                //    押込みでない杭 (Pi ≦ 0) は単杭沈下を持たない (ばねは下で上限にする。群杭沈下だけのときと同じ扱い)。
+                //    荷重が曲線の最大荷重を超えたら解かない: 曲線の端の沈下量で止まるので、その杭が実際より硬く見えて
+                //    荷重を集め、ほかの杭の荷重も沈下も実際と違ってくる (利用者の判断で、このケースは失敗にする)
+                Ss.Clear();
+                string? beyond = null;
+                foreach (var pile in piles)
+                {
+                    if (!singleCurves.TryGetValue(pile.PileNo, out var curve)) continue;
+                    double p = Pi[pile.PileNo];
+                    if (!(p > 0)) { Ss[pile.PileNo] = 0.0; continue; }
+                    double? s = VerticalLoadTransferMethod.PileTopSettlementAt(curve, p, out bool above);
+                    if (above)
+                    {
+                        double max = curve.Where(ld => double.IsFinite(ld.PileTopLoad)).Select(ld => ld.PileTopLoad).DefaultIfEmpty(double.NaN).Max();
+                        beyond ??= $"杭No.{pile.PileNo} の杭頭荷重 {p:N0} kN が、単杭沈下の荷重-沈下曲線の範囲 (最大 {max:N0} kN) を超えました。"
+                            + "曲線の端の沈下量では、その杭が実際より硬く見えて荷重を集めるため、このケースは解けません "
+                            + "(単杭沈下解析の荷重の範囲を広げるか、杭の諸元・荷重を見直してください)。";
+                        continue;
+                    }
+                    Ss[pile.PileNo] = s ?? double.NaN;   // 求められなければ NaN (下の有限の検査で止める)
+                }
+                if (beyond != null)
+                {
+                    residual = double.NaN;
+                    result.Fail(beyond, $"  iter {iter,3}: ");
+                    break;
+                }
+
+                // 4. ki = Pi / (S1 + Ss) (群杭沈下と単杭沈下のばねを直列。零除算・負ばね対策のクランプ)
                 ki.Clear();
                 foreach (var pile in piles)
                 {
                     if (!S1.TryGetValue(pile.PileNo, out double si)) continue;
+                    double total = si + (Ss.TryGetValue(pile.PileNo, out double ss) ? ss : 0.0);
                     double k;
-                    if (si > 1e-9 && Pi[pile.PileNo] > 0)
-                        k = Pi[pile.PileNo] / si;
+                    if (total > 1e-9 && Pi[pile.PileNo] > 0)
+                        k = Pi[pile.PileNo] / total;
                     else
                         k = kMax;
                     k = Math.Max(kMin, Math.Min(kMax, k));
                     ki[pile.PileNo] = k;
                 }
 
-                // 4. 線形ばね基礎梁モデルで Ppi を作用 → S2
+                // 5. 線形ばね基礎梁モデルで Ppi を作用 → S2
                 anaModel.InitializeStates();
 
                 // ばね K を ki で上書き
@@ -377,7 +443,7 @@ namespace PileDesign.Services
                 foreach (var spring in anaModel.HorizontalSoilSprings)
                     spring.SetBeamDispAndForce();
 
-                // 5. 各杭頭の S2 を取得 (下向き正、modelling は pile.No キー)
+                // 6. 各杭頭の S2 を取得 (下向き正、modelling は pile.No キー)
                 S2.Clear();
                 foreach (var pile in piles)
                 {
@@ -385,10 +451,11 @@ namespace PileDesign.Services
                     S2[pile.PileNo] = -connNode.CumulativeDisp.Uz;
                 }
 
-                // 6. 収束判定 (max|ΔS| / max|S|)
+                // 7. 収束判定 (max|ΔS| / max|S|)。地盤側の沈下は群杭沈下と単杭沈下の和 (直列のばねの変位)
                 // 沈下が有限でない杭があれば判定しない。Max は NaN を無視し、比較 (d > maxDiff) も NaN では偽になるので、
                 // 以前は全杭が NaN だと残差 0 で「収束」、一部が NaN だとその杭を抜いて収束を判定し得た
                 var nonFinite = S1.Where(kv => !double.IsFinite(kv.Value)).Select(kv => kv.Key)
+                    .Concat(Ss.Where(kv => !double.IsFinite(kv.Value)).Select(kv => kv.Key))
                     .Concat(S2.Where(kv => !double.IsFinite(kv.Value)).Select(kv => kv.Key))
                     .Distinct().OrderBy(n => n).ToList();
                 if (nonFinite.Count > 0)
@@ -398,7 +465,8 @@ namespace PileDesign.Services
                         + "収束を判定できません。", $"  iter {iter,3}: ");
                     break;
                 }
-                double maxS1 = S1.Values.DefaultIfEmpty(0).Max(s => Math.Abs(s));
+                double GroundSide(int pileNo) => S1[pileNo] + (Ss.TryGetValue(pileNo, out double ss) ? ss : 0.0);
+                double maxS1 = S1.Keys.Select(n => Math.Abs(GroundSide(n))).DefaultIfEmpty(0).Max();
                 double maxS2 = S2.Values.DefaultIfEmpty(0).Max(s => Math.Abs(s));
                 double maxAbs = Math.Max(maxS1, maxS2);
                 double maxDiff = 0;
@@ -407,7 +475,7 @@ namespace PileDesign.Services
                 {
                     if (!S1.ContainsKey(pile.PileNo) || !S2.ContainsKey(pile.PileNo)) continue;
                     compared++;
-                    double d = Math.Abs(S2[pile.PileNo] - S1[pile.PileNo]);
+                    double d = Math.Abs(S2[pile.PileNo] - GroundSide(pile.PileNo));
                     if (d > maxDiff) maxDiff = d;
                 }
                 // 比べられた杭が 1 本も無ければ、差が 0 なのではなく比べていない。収束とは言えないので打ち切る。
@@ -433,9 +501,10 @@ namespace PileDesign.Services
                 }
 
                 double avgS1mm = S1.Values.DefaultIfEmpty(0).Average() * 1000.0;
+                double avgSsmm = Ss.Values.DefaultIfEmpty(0).Average() * 1000.0;
                 double avgS2mm = S2.Values.DefaultIfEmpty(0).Average() * 1000.0;
                 result.Log.Add(
-                    $"  iter {iter,3}: avg S1 = {avgS1mm,8:F3} mm,  avg S2 = {avgS2mm,8:F3} mm,  " +
+                    $"  iter {iter,3}: avg S1(群杭) = {avgS1mm,8:F3} mm,  avg Ss(単杭) = {avgSsmm,8:F3} mm,  avg S2 = {avgS2mm,8:F3} mm,  " +
                     $"max ΔS = {maxDiff * 1000.0,8:F4} mm,  residual = {residual:E3}");
 
                 if (residual < tol)
@@ -461,6 +530,7 @@ namespace PileDesign.Services
             result.PileReactions = new Dictionary<int, double>(Pi);
             result.SpringStiffness = new Dictionary<int, double>(ki);
             result.SteinbrennerSettlement = new Dictionary<int, double>(S1);
+            result.SinglePileSettlement = new Dictionary<int, double>(Ss);
             result.BeamSettlement = new Dictionary<int, double>(S2);
 
             // 節点変位 (GroundNode-* は除外)

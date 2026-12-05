@@ -177,8 +177,43 @@ namespace PileDesign.Models.Results
         public List<double> GridY =>
             [.. SettlementGridData.Select(d => d.Y).Distinct().OrderBy(v => v)];
 
-        /// <summary>各杭の沈下量 [mm]。Key = PileLayoutDataItem.PileNo</summary>
+        /// <summary>
+        /// 各杭の群杭沈下量 [mm]。Key = PileLayoutDataItem.PileNo。
+        /// 基礎梁ありで単杭沈下を含めて解いた記録 (<see cref="IncludesSinglePile"/>) は、再配分後の荷重での群杭沈下の分。
+        /// 旧方式の基礎梁ありの記録は、群杭沈下だけのばねで解いた杭頭の沈下。
+        /// </summary>
         public Dictionary<int, double> PileSettlements_mm { get; set; } = [];
+
+        /// <summary>
+        /// 各杭の単杭沈下量 [mm] (基礎梁ありで、杭頭ばねに単杭沈下を群杭沈下と直列に含めて解いた記録だけ。それ以外は null)。
+        /// 再配分後の杭頭荷重で単杭沈下の荷重-沈下曲線から求めた値で、杭の合計の沈下はこれと <see cref="PileSettlements_mm"/> の和。
+        ///
+        /// <para>2026-12-06 より前の基礎梁ありの記録には無い (null)。それらは群杭沈下だけで杭頭ばねを決めて再配分した結果で、
+        /// 検定は柱軸力での単杭沈下を足していた (別々の荷重配分の沈下の和)。null かどうかで旧方式を見分ける。</para>
+        /// </summary>
+        public Dictionary<int, double>? SinglePileSettlements_mm { get; set; }
+
+        /// <summary>単杭沈下を杭頭ばねに含めて解いた基礎梁ありの記録か (合計の沈下 = 群杭沈下 + この記録の単杭沈下)。</summary>
+        [JsonIgnore]
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IncludesSinglePile => IsBeamAware && SinglePileSettlements_mm != null;
+
+        /// <summary>単杭沈下を含めずに解いた、以前の版の基礎梁ありの記録か (開いたら「再解析が必要」とする)。</summary>
+        [JsonIgnore]
+        [Newtonsoft.Json.JsonIgnore]
+        public bool IsLegacyBeamAware => IsBeamAware && SinglePileSettlements_mm == null;
+
+        /// <summary>
+        /// 杭頭の沈下 [mm] (この記録の解析が求めた杭の沈下)。単杭沈下を含めて解いた基礎梁ありの記録は群杭沈下と単杭沈下の和、
+        /// それ以外は <see cref="PileSettlements_mm"/> の値。記録にその杭が無ければ null。
+        /// 基礎梁ありの「杭矩形（基礎梁考慮）」の沈下を描く・並べるところが使う (群杭沈下の分だけを描くと単杭沈下が抜ける)。
+        /// </summary>
+        public double? PileHeadSettlement_mm(int pileNo)
+        {
+            if (PileSettlements_mm == null || !PileSettlements_mm.TryGetValue(pileNo, out double group)) return null;
+            if (!IncludesSinglePile) return group;
+            return SinglePileSettlements_mm!.TryGetValue(pileNo, out double single) ? group + single : null;
+        }
 
         /// <summary>
         /// 収束状態が分からない (旧形式のファイルの複製から復元した結果)。

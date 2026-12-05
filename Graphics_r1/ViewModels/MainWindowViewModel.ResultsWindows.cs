@@ -554,16 +554,18 @@ namespace PileDesign.ViewModels
                     var rows = new List<object>();
                     foreach (var pile in ResultInputModel.PileLayoutItems)
                     {
-                        rec.PileSettlements_mm.TryGetValue(pile.PileNo, out double s);
                         rec.PileReactions_kN.TryGetValue(pile.PileNo, out double r);
                         rec.SpringStiffness.TryGetValue(pile.PileNo, out double k);
+                        // 杭頭の沈下は単杭沈下と群杭沈下の和。以前の版の解き方の記録は内訳を持たない (群杭沈下・単杭沈下は空欄)
                         rows.Add(new BeamAwarePileResultRow
                         {
                             PileNo = pile.PileNo,
                             X = pile.Point3D.X,
                             Y = pile.Point3D.Y,
                             Reaction_kN = r,
-                            Settlement_mm = s,
+                            GroupSettlement_mm = rec.IncludesSinglePile ? PileDesign.Services.PileSettlementComposition.GroupOnly_mm(rec, pile.PileNo) : null,
+                            SinglePileSettlement_mm = rec.IncludesSinglePile && rec.SinglePileSettlements_mm!.TryGetValue(pile.PileNo, out double ss) ? ss : null,
+                            Settlement_mm = rec.PileHeadSettlement_mm(pile.PileNo) ?? 0.0,
                             SpringStiffness_kN_per_m = k,
                         });
                     }
@@ -577,8 +579,10 @@ namespace PileDesign.ViewModels
                             new() { Header = "X (m)", Order = 1, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.X))!, Format = "N3" },
                             new() { Header = "Y (m)", Order = 2, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.Y))!, Format = "N3" },
                             new() { Header = "基礎反力 (kN)", Order = 3, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.Reaction_kN))!, Format = "N1" },
-                            new() { Header = "沈下量 (mm)", Order = 4, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.Settlement_mm))!, Format = "N2" },
-                            new() { Header = "ばね (kN/m)", Order = 5, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.SpringStiffness_kN_per_m))!, Format = "E2" },
+                            new() { Header = "群杭沈下 (mm)", Order = 4, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.GroupSettlement_mm))!, Format = "N2" },
+                            new() { Header = "単杭沈下 (mm)", Order = 5, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.SinglePileSettlement_mm))!, Format = "N2" },
+                            new() { Header = "沈下量（合計） (mm)", Order = 6, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.Settlement_mm))!, Format = "N2" },
+                            new() { Header = "ばね (kN/m)", Order = 7, Property = typeof(BeamAwarePileResultRow).GetProperty(nameof(BeamAwarePileResultRow.SpringStiffness_kN_per_m))!, Format = "E2" },
                         ],
                         Rows = rows,
                         LoadCaseName = caseName,
@@ -1031,6 +1035,14 @@ namespace PileDesign.ViewModels
             public double X { get; set; }
             public double Y { get; set; }
             public double Reaction_kN { get; set; }
+
+            /// <summary>群杭沈下 [mm] (再配分後の荷重で)。以前の版の解き方の記録は内訳が無いので null。</summary>
+            public double? GroupSettlement_mm { get; set; }
+
+            /// <summary>単杭沈下 [mm] (再配分後の杭頭荷重で)。以前の版の解き方の記録は null。</summary>
+            public double? SinglePileSettlement_mm { get; set; }
+
+            /// <summary>杭頭の沈下 [mm] (単杭沈下と群杭沈下の和。以前の版の記録は群杭沈下だけのばねで解いた杭頭の沈下)。</summary>
             public double Settlement_mm { get; set; }
             public double SpringStiffness_kN_per_m { get; set; }
         }

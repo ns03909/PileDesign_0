@@ -17,7 +17,7 @@ namespace PileDesign.ViewModels
         VerticalBeam = 2,
         /// <summary>群杭沈下解析（基礎梁なし）。荷重タイプ「個別十字（基礎梁反力）」は基礎梁考慮の反力を荷重に使う。</summary>
         Group = 4,
-        /// <summary>群杭沈下解析（基礎梁あり）。線形ばねの反復で、ほかの解析の結果は使わない。</summary>
+        /// <summary>群杭沈下解析（基礎梁あり）。線形ばねの反復で、杭頭ばねに単杭沈下の荷重-沈下曲線を使う (2026-12-06 から)。</summary>
         GroupWithBeam = 8,
         All = SinglePile | VerticalBeam | Group | GroupWithBeam,
     }
@@ -36,6 +36,7 @@ namespace PileDesign.ViewModels
     /// <para>解析の結果どうしのつながり (下流の解析は上流の結果を入力に使う):
     /// <list type="bullet">
     /// <item>単杭沈下 → 単杭沈下（基礎梁考慮）(杭頭ばねに荷重-沈下曲線)</item>
+    /// <item>単杭沈下 → 群杭沈下（基礎梁あり）(杭頭ばねに、群杭沈下と直列に荷重-沈下曲線。2026-12-06 から)</item>
     /// <item>単杭沈下（基礎梁考慮）→ 群杭沈下（基礎梁なし）(荷重タイプ「個別十字（基礎梁反力）」の記録があるとき)</item>
     /// </list>
     /// 入力の編集は、効く解析と、その下流に印を立てる。解析を実行・確定すると<b>その解析の印だけ</b>を降ろし、
@@ -126,7 +127,7 @@ namespace PileDesign.ViewModels
         /// <summary>その解析の結果を入力に使う解析 (直接の下流)。</summary>
         private SettlementAnalyses DirectDependentsOf(SettlementAnalyses kind) => kind switch
         {
-            SettlementAnalyses.SinglePile => SettlementAnalyses.VerticalBeam,
+            SettlementAnalyses.SinglePile => SettlementAnalyses.VerticalBeam | SettlementAnalyses.GroupWithBeam,
             SettlementAnalyses.VerticalBeam => GroupUsesVerticalBeamReactions() ? SettlementAnalyses.Group : SettlementAnalyses.None,
             _ => SettlementAnalyses.None,
         };

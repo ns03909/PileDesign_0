@@ -5808,8 +5808,10 @@ PileDesign.exe --open project.pdj  <em>(--open / -o オプションでも可)</e
             </div>
             <p>
                 基礎梁の剛性を考慮した <strong>反復 Steinbrenner 解析</strong>です。
-                Picard 反復で杭頭ばね剛性 $k_i$ と杭頭反力 $P_i$ を交互に更新し、Steinbrenner 沈下 $S_1$ と基礎梁モデル沈下 $S_2$ が一致する状態に収束させます。
-                基礎梁が 1 件以上定義されているときのみ利用可能です。
+                Picard 反復で杭頭ばね剛性 $k_i$ と杭頭反力 $P_i$ を交互に更新し、群杭沈下 (Steinbrenner) $S_1$ と単杭沈下 $S_s$ の和が
+                基礎梁モデル沈下 $S_2$ と一致する状態に収束させます。杭頭ばねは群杭沈下と単杭沈下の 2 つのばねを直列にしたもので、
+                単杭沈下は単杭沈下解析の荷重-沈下曲線から求めます。
+                基礎梁が 1 件以上定義されていて、<strong>単杭沈下解析を済ませている</strong>ときに解析できます。
             </p>
             <p>
                 解析タブで「基礎梁あり」を選び、<img class="button-icon" src="icons/Play.svg" alt="">「<strong>基礎梁ありの解析設定へ…</strong>」ボタンで解析画面を開きます。
@@ -5820,13 +5822,14 @@ PileDesign.exe --open project.pdj  <em>(--open / -o オプションでも可)</e
                 荷重面 Z は荷重条件タブのものを使い、荷重面より上の土層は沈下に数えません。解析完了後、コンタ凡例は「<strong>沈下量 (基礎梁あり)</strong>」と表示されます。
             </p>
             <p>
-                解析に失敗したケース (入力が足りずモデルを組めない・沈下が数値にならない・荷重と反力が釣り合わない) があっても、残りのケースは解きます。
+                解析に失敗したケース (入力が足りずモデルを組めない・沈下が数値にならない・荷重と反力が釣り合わない・
+                杭頭荷重が単杭沈下の荷重-沈下曲線の範囲を超える) があっても、残りのケースは解きます。
                 ケースの一覧には「(解析失敗)」「(結果欠損)」「(未収束)」の印が付きます。
                 解析に失敗したケースと杭の結果が欠けたケースがあるうちは、保存 (確定) できません。
                 未収束のケースは確認のうえ確定できますが、そのケースの沈下量・コンタ図・検定は設計値として使えません。
             </p>
             <p>
-                アルゴリズムの詳細 (Picard 反復のフローチャート、各ステップ $P_i \to S_1 \to k_i \to S_2 \to P_i$、収束判定式、$k_i$ のクランプ、結果ダイアログの構成、入力の荷重と収束した荷重の分け方と解析条件変更時の警告) は
+                アルゴリズムの詳細 (Picard 反復のフローチャート、各ステップ $P_i \to (S_1, S_s) \to k_i \to S_2 \to P_i$、収束判定式、$k_i$ のクランプ、結果ダイアログの構成、入力の荷重と収束した荷重の分け方と解析条件変更時の警告) は
                 <a href="#section-settlement-group-beam">「群杭沈下解析（基礎梁あり）」</a> を参照してください。
             </p>
         </section>
@@ -6962,6 +6965,18 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
                 <strong>Picard 反復 (固定点反復)</strong> による「Steinbrenner 半無限地盤」と「線形ばね基礎梁モデル」の連成解析です。
                 各杭頭ばねの剛性 $k_i$ と杭頭反力 $P_i$ を交互に更新して整合させます。
             </p>
+            <p>
+                杭頭ばねは、<strong>群杭沈下 (Steinbrenner) と単杭沈下 (単杭沈下解析の荷重-沈下曲線) の 2 つのばねを直列</strong>にしたものです
+                ($k_i = P_i / (S_{1,i} + S_{s,i})$)。単杭沈下の大きい杭ほどばねが柔らかくなり、荷重が周りの杭へ移ります。
+                そのため<strong>単杭沈下解析を先に実行しておく必要があります</strong> (結果がない・入力の変更前の結果のときは解析しません)。
+                求まる杭頭の沈下 $S_{2,i}$ は<strong>単杭沈下と群杭沈下の合計</strong>で、沈下量・杭頭変形角の検定と計算書はこの値 (再配分後の荷重での
+                群杭沈下 $S_{1,i}$ と単杭沈下 $S_{s,i}$ の和) を使います。
+            </p>
+            <p>
+                (以前の版は杭頭ばねを群杭沈下だけから決め ($k_i = P_i / S_{1,i}$)、検定では柱軸力での単杭沈下を足していました。
+                別々の荷重配分で求めた 2 つの沈下の和になるので、解き方ごと改めました。以前の版で保存した基礎梁ありの結果は、
+                開くと「再解析が必要」になります。)
+            </p>
 
             <h4 style="font-weight: bold;">収束計算のフロー</h4>
             <p>下図はメインループの反復構造です。1 反復で Steinbrenner と基礎梁 FEM をそれぞれ 1 回ずつ実行します。</p>
@@ -6992,14 +7007,14 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
 
                     <!-- Step 2: Steinbrenner S1 -->
                     <rect x="180" y="292" width="360" height="56" rx="6" fill="#FFF8E1" stroke="#F57F17" stroke-width="1.5"/>
-                    <text x="360" y="317" text-anchor="middle" font-weight="bold">[2] Steinbrenner で杭位置の沈下 $S_{1,i}$</text>
-                    <text x="360" y="338" text-anchor="middle">群杭沈下用土層を多層適用 (杭ごとに独立評価)</text>
+                    <text x="360" y="317" text-anchor="middle" font-weight="bold">[2] 群杭沈下 $S_{1,i}$ と単杭沈下 $S_{s,i}$</text>
+                    <text x="360" y="338" text-anchor="middle">Steinbrenner (群杭沈下用土層) と荷重-沈下曲線 ($P_i$ で)</text>
                     <line x1="360" y1="348" x2="360" y2="378" stroke="#444" stroke-width="2" marker-end="url(#arrowhead)"/>
 
                     <!-- Step 3: spring -->
                     <rect x="180" y="382" width="360" height="56" rx="6" fill="#FFFFFF" stroke="#555" stroke-width="1.5"/>
                     <text x="360" y="407" text-anchor="middle" font-weight="bold">[3] 杭頭ばね剛性 $k_i$ を更新</text>
-                    <text x="360" y="428" text-anchor="middle">$k_i = P_i / S_{1,i}$、$[k_{\min}, k_{\max}]$ にクランプ</text>
+                    <text x="360" y="428" text-anchor="middle">$k_i = P_i / (S_{1,i} + S_{s,i})$、$[k_{\min}, k_{\max}]$ にクランプ</text>
                     <line x1="360" y1="438" x2="360" y2="468" stroke="#444" stroke-width="2" marker-end="url(#arrowhead)"/>
 
                     <!-- Step 4: beam model -->
@@ -7012,7 +7027,7 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
                     <!-- Step 5: residual -->
                     <rect x="180" y="578" width="360" height="56" rx="6" fill="#FFFFFF" stroke="#555" stroke-width="1.5"/>
                     <text x="360" y="603" text-anchor="middle" font-weight="bold">[5] 収束判定: 残差</text>
-                    <text x="360" y="624" text-anchor="middle">$\text{residual} = \max_i |S_{2,i} - S_{1,i}| / \max(\max|S_1|, \max|S_2|)$</text>
+                    <text x="360" y="624" text-anchor="middle">$\text{residual} = \max_i |S_{2,i} - (S_{1,i} + S_{s,i})| / \max|S|$</text>
                     <line x1="360" y1="634" x2="360" y2="664" stroke="#444" stroke-width="2" marker-end="url(#arrowhead)"/>
 
                     <!-- Diamond decision -->
@@ -7063,12 +7078,16 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
                     </ol>
                 </li>
                 <li>
-                    <strong>[2] Steinbrenner で $S_1$</strong>: 群杭沈下用土層 (<code>pgs.SettlementSoilLayers</code>) に対して、
+                    <strong>[2] 群杭沈下 $S_1$ と単杭沈下 $S_s$</strong>: 群杭沈下用土層 (<code>pgs.SettlementSoilLayers</code>) に対して、
                     全杭の矩形荷重重ね合わせから各杭中心位置の沈下 $S_{1,i}$ を算出します。多層 Steinbrenner の閉形式解を使用。
+                    単杭沈下 $S_{s,i}$ は、その杭の単杭沈下解析の荷重-沈下曲線 (杭頭荷重と杭頭沈下量) を杭頭荷重 $P_i$ で補間した値です
+                    (単杭沈下量と同じ補間)。押込みでない杭 ($P_i \le 0$) は $S_{s,i} = 0$ とします。
+                    $P_i$ が曲線の最大荷重を超えたときは、そのケースを<strong>解析失敗</strong>にします
+                    (曲線の端の値で止めるとその杭が実際より硬く見えて荷重を集めるため)。単杭沈下解析の荷重の範囲や杭の諸元・荷重を見直してください。
                 </li>
                 <li>
-                    <strong>[3] ばね剛性 $k_i = P_i / S_{1,i}$</strong>: 杭頭ばねの実効剛性。
-                    分母 $S_{1,i}$ が極小 (1E-9 未満) の場合や $P_i \le 0$ の場合は $k_{\max}$ に fallback。
+                    <strong>[3] ばね剛性 $k_i = P_i / (S_{1,i} + S_{s,i})$</strong>: 杭頭ばねの実効剛性 (群杭沈下と単杭沈下のばねを直列)。
+                    分母が極小 (1E-9 未満) の場合や $P_i \le 0$ の場合は $k_{\max}$ に fallback。
                     最後に $[k_{\min}, k_{\max}]$ にクランプ。既定 $k_{\min} = 1.0\!\times\!10^{3}$, $k_{\max} = 1.0\!\times\!10^{10}$ kN/m。
                 </li>
                 <li>
@@ -7079,13 +7098,13 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
                 </li>
                 <li>
                     <strong>[5] 収束判定</strong>:
-                    $\displaystyle \text{residual} = \frac{\max_i |S_{2,i} - S_{1,i}|}{\max(\max_i |S_{1,i}|,\,\max_i |S_{2,i}|)}$
+                    $\displaystyle \text{residual} = \frac{\max_i |S_{2,i} - (S_{1,i} + S_{s,i})|}{\max(\max_i |S_{1,i} + S_{s,i}|,\,\max_i |S_{2,i}|)}$
                     (沈下スケールで正規化した無限大ノルム)。
                     既定 $\text{tol} = 1.0\times10^{-6}$、最大反復 100。
                 </li>
                 <li>
                     <strong>[6] 次反復への更新</strong>: $P_i^{(\text{new})} = k_i \cdot S_{2,i}$ で杭頭反力を更新。
-                    これは「現在の弾性ばねでの基礎梁解析結果と整合する杭反力」を意味し、収束時に $P_i \cdot S_{1} \approx P_i \cdot S_{2}$ が成立。
+                    これは「現在の弾性ばねでの基礎梁解析結果と整合する杭反力」を意味し、収束時に $S_{1,i} + S_{s,i} \approx S_{2,i}$ が成立。
                 </li>
             </ol>
 
@@ -7094,13 +7113,13 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
                 反復が収束した時点で、各杭頭において以下が同時に成立します:
             </p>
             <ul>
-                <li>Steinbrenner 沈下 $S_{1,i}$ = 基礎梁モデル沈下 $S_{2,i}$ (これが収束条件)</li>
+                <li>群杭沈下と単杭沈下の和 $S_{1,i} + S_{s,i}$ = 基礎梁モデル沈下 $S_{2,i}$ (これが収束条件。どちらも同じ杭頭反力 $P_i$ での値)</li>
                 <li>杭頭に作用させた荷重の合計と杭の反力 $k_i S_{2,i}$ の合計、杭の重心まわりのモーメントが釣り合っている (相対誤差 $10^{-6}$ 以下。釣り合っていなければ沈下が一致していても収束とはせず、ログに [ERROR] を出します。このケースは「解析失敗」として確定できません)</li>
                 <li>杭頭反力 $P_i$ = 基礎梁から受け取る反力 = 矩形荷重として地盤に作用する荷重</li>
                 <li>$P_i / S_i = k_i$ (弾性ばね定義と整合)</li>
             </ul>
             <p>
-                つまり、半無限地盤の沈下挙動 (Steinbrenner) と基礎梁の曲げ剛性 (FEM) が整合する杭頭反力 $P_i$ を求めたことになります。
+                つまり、半無限地盤の沈下挙動 (Steinbrenner)・杭自身の沈下 (単杭沈下) と基礎梁の曲げ剛性 (FEM) が整合する杭頭反力 $P_i$ を求めたことになります。
                 単純な弾性床上の梁モデル ($k$ を経験式で与える) と異なり、$k_i$ も自洽的に決定されます。
             </p>
 
@@ -7113,9 +7132,11 @@ iter  4 [MNR] ω=0.50  ‖R‖²=3.41E+002>1.0E-006 max|δu|=2.12E-04  K=[1.0E+0
 
             <h4 style="font-weight: bold;">反復ダイアログの表示</h4>
             <ul>
-                <li><strong>杭結果テーブル</strong>: 杭No / X / Y / 荷重 $P_{p_i}$ [kN] / 基礎反力 $P_i$ [kN] / ばね $k_i$ [kN/m] / <strong>沈下量 $S_{2,i}$ [mm]</strong></li>
+                <li><strong>杭結果テーブル</strong>: 杭No / X / Y / 荷重 $P_{p_i}$ [kN] / 基礎反力 $P_i$ [kN] / ばね $k_i$ [kN/m] /
+                    群杭沈下 $S_{1,i}$ [mm] / 単杭沈下 $S_{s,i}$ [mm] / <strong>沈下量（合計） $S_{2,i}$ [mm]</strong>
+                    (以前の版で保存した結果は内訳を持たないので、群杭沈下・単杭沈下は「—」)</li>
                 <li><strong>合計（平衡確認）</strong>: 荷重合計 $\Sigma P_p$ / 反力合計 $\Sigma P_i$ / 差 ($\Sigma P_i - \Sigma P_p$)、最大沈下・最小沈下も併記</li>
-                <li><strong>計算ログ</strong>: 各反復の <code>avg S1</code> / <code>avg S2</code> / <code>max ΔS</code> / <code>residual</code> を表示</li>
+                <li><strong>計算ログ</strong>: 各反復の <code>avg S1(群杭)</code> / <code>avg Ss(単杭)</code> / <code>avg S2</code> / <code>max ΔS</code> / <code>residual</code> を表示</li>
             </ul>
 
             <h4 style="font-weight: bold;">入力の荷重と収束した荷重</h4>

@@ -80,7 +80,8 @@ namespace TestProject1
                         {
                             r.PileReactions[no] = ppi[no];
                             r.BeamSettlement[no] = 0.001;
-                            r.SteinbrennerSettlement[no] = 0.001;
+                            r.SteinbrennerSettlement[no] = 0.0008;
+                            r.SinglePileSettlement[no] = 0.0002;
                             r.SpringStiffness[no] = 1e6;
                         }
                         return r;

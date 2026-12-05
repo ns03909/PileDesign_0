@@ -80,13 +80,20 @@ namespace PileDesign.ViewModels
                         rec.PileSettlements_mm.TryGetValue(pile.PileNo, out double s);
                         rec.PileReactions_kN.TryGetValue(pile.PileNo, out double pi);
                         rec.SpringStiffness.TryGetValue(pile.PileNo, out double k);
+                        // 単杭沈下を含めて解いた記録は、群杭沈下と単杭沈下を別に持つ (杭頭の沈下はその和)。
+                        // 旧方式の記録は杭頭の沈下だけを持つ (単杭沈下の欄は空)
+                        var singles = rec.SinglePileSettlements_mm;
+                        bool series = singles != null;
+                        double ss = singles != null && singles.TryGetValue(pile.PileNo, out double v) ? v : double.NaN;
                         caseResult.PileResults.Add(new GroupSettlementWithBeamPileResult
                         {
                             PileNo = pile.PileNo,
                             X = pile.Point3D.X,
                             Y = pile.Point3D.Y,
                             Reaction_kN = pi,
-                            Settlement_mm = s,
+                            Settlement_mm = series ? s + ss : s,
+                            SteinbrennerSettlement_mm = series ? s : double.NaN,
+                            SinglePileSettlement_mm = ss,
                             SpringStiffness_kN_per_m = k,
                         });
                     }
@@ -255,7 +262,11 @@ namespace PileDesign.ViewModels
                         NodeResults = new List<FEM.VerticalBeamNodeResult>(cr.NodeResults),
                         BeamResults = new List<FEM.VerticalBeamBeamResult>(cr.BeamResults),
                         IterationLog = new List<string>(cr.IterationLog ?? []),
-                        PileSettlements_mm = cr.PileResults.ToDictionary(p => p.PileNo, p => p.Settlement_mm),
+                        // 群杭沈下の欄は基礎梁なしの記録と同じく群杭沈下の分 (再配分後の荷重で)。単杭沈下は別に持ち、
+                        // 合計は 2 つの和 (収束していれば基礎梁モデルの杭頭の沈下と許容誤差の内で一致)。
+                        // 以前は杭頭の沈下 (群杭沈下だけのばねで解いた値) をここに入れ、検定が柱軸力での単杭沈下を足していた
+                        PileSettlements_mm = cr.PileResults.ToDictionary(p => p.PileNo, p => p.SteinbrennerSettlement_mm),
+                        SinglePileSettlements_mm = cr.PileResults.ToDictionary(p => p.PileNo, p => p.SinglePileSettlement_mm),
                         PileReactions_kN = cr.PileResults.ToDictionary(p => p.PileNo, p => p.Reaction_kN),
                         SpringStiffness = cr.PileResults.ToDictionary(p => p.PileNo, p => p.SpringStiffness_kN_per_m),
                     };
@@ -465,8 +476,8 @@ namespace PileDesign.ViewModels
         private async Task ExecuteAnalysisAsync()
         {
             // 入力データの整合性ゲート (杭体・地盤・寸法・配筋など)
-            // この解析 (群杭沈下・基礎梁あり) は線形ばねの反復で、単杭沈下の荷重-沈下曲線を使わない。
-            // 古い曲線を使うかの確認は、曲線を杭頭ばねに使う単杭沈下解析（基礎梁考慮）の入口にある (以前はここに付け間違えていた)
+            // この解析 (群杭沈下・基礎梁あり) は、杭頭ばねに単杭沈下の荷重-沈下曲線を群杭沈下と直列に使う (2026-12-06 から)。
+            // 曲線が無い・入力の変更前のものなら、確認ではなく止める (ValidateInput。利用者の判断)
 
             if (!PileDesign.Services.CheckInputData.ValidateForAnalysis(InputModel, "群杭沈下解析"))
                 return;
@@ -583,6 +594,13 @@ namespace PileDesign.ViewModels
             if (InputModel.PileGroupSettlement?.SettlementSoilLayers == null
                 || InputModel.PileGroupSettlement.SettlementSoilLayers.Count == 0)
                 return "群杭沈下用土層が 1 層以上必要です。";
+            // 杭頭ばねに単杭沈下を群杭沈下と直列に含める。単杭沈下の結果が無い・入力の変更前のものなら解かない
+            // (群杭沈下だけで代わりに解くことはしない。利用者の判断 2026-12-06)
+            if (IterativeBeamSettlementService.DescribeMissingSinglePileCurves(InputModel, InputModel.PileLayoutItems) is { } noSingle)
+                return noSingle;
+            if (_mainWindowViewModel.IsSettlementResultStale(SettlementAnalyses.SinglePile))
+                return "単杭沈下解析の結果が入力の変更前のものです。群杭沈下解析（基礎梁あり）は単杭沈下を杭頭ばねに含めるので、"
+                    + "単杭沈下解析をやり直してから解析してください。";
             // 確定するときにコンタ図の格子を作るので、格子の入力も解く前に確かめる
             var m = _mainWindowViewModel;
             string? gridProblem = SettlementAnalysisService.DescribeGridProblem(
@@ -830,14 +848,16 @@ namespace PileDesign.ViewModels
                 bool hasReaction = sr.PileReactions.TryGetValue(pileNo, out double reaction);
                 bool hasBeam = sr.BeamSettlement.TryGetValue(pileNo, out double s2_m);
                 bool hasGround = sr.SteinbrennerSettlement.TryGetValue(pileNo, out double s1_m);
+                bool hasSingle = sr.SinglePileSettlement.TryGetValue(pileNo, out double ss_m);
                 bool hasSpring = sr.SpringStiffness.TryGetValue(pileNo, out double k);
-                bool missing = !(hasReaction && hasBeam && hasGround && hasSpring);
+                bool missing = !(hasReaction && hasBeam && hasGround && hasSingle && hasSpring);
                 if (missing)
                 {
                     caseResult.MissingPileNos.Add(pileNo);
                     if (!hasReaction) reaction = double.NaN;
                     if (!hasBeam) s2_m = double.NaN;
                     if (!hasGround) s1_m = double.NaN;
+                    if (!hasSingle) ss_m = double.NaN;
                     if (!hasSpring) k = double.NaN;
                 }
 
@@ -851,6 +871,7 @@ namespace PileDesign.ViewModels
                     Reaction_kN = reaction,
                     Settlement_mm = s2_m * 1000.0,
                     SteinbrennerSettlement_mm = s1_m * 1000.0,
+                    SinglePileSettlement_mm = ss_m * 1000.0,
                     SpringStiffness_kN_per_m = k,
                 });
             }
@@ -868,9 +889,26 @@ namespace PileDesign.ViewModels
         public double Y { get; set; }
         public double InputLoad_kN { get; set; }
         public double Reaction_kN { get; set; }
+
+        /// <summary>杭頭の沈下 [mm] (基礎梁モデルの S2。単杭沈下＋群杭沈下の合計)。</summary>
         public double Settlement_mm { get; set; }
+
+        /// <summary>群杭沈下 [mm] (スタインブレナー。再配分後の荷重で)。</summary>
         public double SteinbrennerSettlement_mm { get; set; }
+
+        /// <summary>単杭沈下 [mm] (再配分後の杭頭荷重で、単杭沈下の荷重-沈下曲線から)。</summary>
+        public double SinglePileSettlement_mm { get; set; }
+
         public double SpringStiffness_kN_per_m { get; set; }
+
+        /// <summary>表の群杭沈下 (値が無い・旧方式の記録は「—」。NaN と出さない)。</summary>
+        public string SteinbrennerSettlementText => MmText(SteinbrennerSettlement_mm);
+
+        /// <summary>表の単杭沈下 (値が無い・旧方式の記録は「—」)。</summary>
+        public string SinglePileSettlementText => MmText(SinglePileSettlement_mm);
+
+        private static string MmText(double v)
+            => double.IsFinite(v) ? v.ToString("F2", System.Globalization.CultureInfo.CurrentCulture) : "—";
     }
 
     public class GroupSettlementWithBeamCaseResult : ObservableObject

@@ -676,6 +676,12 @@ namespace PileDesign.ViewModels
                     "水平解析の結果に収束状態の記録がありませんでした (古い保存ファイル)。数値は見られますが、検定は「収束不明」として "
                     + "OK / NG に数えません。判定するには水平解析をやり直してください。");
 
+            // 単杭沈下を杭頭ばねに含めずに解いた、以前の版の群杭沈下解析（基礎梁あり）の結果 (2026-12-06 に解き方を改めた)。
+            // 値は以前のまま見られるようにし、再解析が必要と示す (下で沈下の印を立てる。利用者の判断)
+            bool legacyBeamAwareOnLoad = PileDesign.Services.LegacySettlementMigration.HasLegacyBeamAwareRecords(CurrentInputModel);
+            if (legacyBeamAwareOnLoad)
+                compat.Add(PileDesign.Services.CompatibilityKind.Filled, PileDesign.Services.LegacySettlementMigration.LegacyBeamAwareNotice);
+
             // 梁要素 ComboBox 用の節点候補リストを再構築 (deserialize 直後は空のため)
             CurrentInputModel.RefreshAvailableNodeReferenceOptions();
 
@@ -787,6 +793,9 @@ namespace PileDesign.ViewModels
                 foreach (var kind in EachSettlementAnalysis)
                     if (HasSettlementResultOf(kind)) settlementStaleOnLoad |= kind;
             }
+            // 以前の版の解き方の群杭沈下（基礎梁あり）の結果は、入力が同じでも今の解き方の結果ではない。
+            // 解析したときの入力の署名を取らない (印が立っている) ので、元に戻す・やり直しでも印は降りない
+            if (legacyBeamAwareOnLoad) settlementStaleOnLoad |= SettlementAnalyses.GroupWithBeam;
             _undoManager.Clear();
             SaveUndoState();
 

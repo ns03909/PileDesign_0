@@ -1055,6 +1055,23 @@
                                                             <Button Content="土層を設定" Click="SettlementSoil_Click" Margin="0,0,12,4"/>
                                                             <Button Content="グリッドを設定" Click="SettlementGrid_Click" Margin="0,0,12,4"/>
                                                         </WrapPanel>
+                                                        <!-- 杭頭ばねは単杭沈下と群杭沈下の直列なので、単杭沈下解析 (荷重-沈下曲線) が先に要る -->
+                                                        <WrapPanel>
+                                                            <TextBlock x:Name="BeamSinglePileStatus" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Text" Value="単杭沈下解析: 実行済み"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsVerticalAnalysisDone}" Value="False">
+                                                                                <Setter Property="Text" Value="単杭沈下解析: 未実行 (杭頭ばねに荷重-沈下曲線を使います)"/>
+                                                                                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <Button Content="単杭沈下解析を開く" Command="{Binding OpenSettlementWindowCommand}" Margin="0,0,12,4"/>
+                                                        </WrapPanel>
                                                         <WrapPanel>
                                                             <TextBlock Text="荷重の出所:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                             <ComboBox x:Name="BeamLoadSourceComboBox" ItemsSource="{Binding GroupSettlementBeamLoadSources}" SelectedItem="{Binding GroupSettlementBeamLoadSource}" MinWidth="210" Margin="0,0,12,4"/>
@@ -1097,7 +1114,7 @@
                                                     </StackPanel>
                                                 </Border>
                                                     <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
-                                                               Text="基礎梁を考慮し、荷重条件の矩形荷重 (杭ごとの矩形) を初期値に、杭の荷重を基礎梁で再配分しながら反復で沈下を求めます (反復スタインブレナー法)。&#x0A;収束した荷重・杭の反力・梁の断面力は解析結果として保存し、荷重条件の値は変えません。&#x0A;矩形荷重が杭ごとになっていないときは、荷重条件タブの「杭ごとの矩形を作り直す」で作ってください。"/>
+                                                               Text="基礎梁を考慮し、荷重条件の矩形荷重 (杭ごとの矩形) を初期値に、杭の荷重を基礎梁で再配分しながら反復で沈下を求めます (反復スタインブレナー法)。&#x0A;杭頭ばねは単杭沈下 (単杭沈下解析の荷重-沈下曲線) と群杭沈下のばねを直列にしたもので、求まる沈下量は両者の合計です。&#x0A;収束した荷重・杭の反力・梁の断面力は解析結果として保存し、荷重条件の値は変えません。&#x0A;矩形荷重が杭ごとになっていないときは、荷重条件タブの「杭ごとの矩形を作り直す」で作ってください。"/>
                                                 <!-- 基礎梁が無い場合の注意書き -->
                                                 <TextBlock Margin="0,4" Foreground="{StaticResource ErrorBrush}"
                                                            Text="※ 基礎梁が定義されていません。梁要素タブで基礎梁を追加してから実行してください。">

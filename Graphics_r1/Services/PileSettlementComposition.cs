@@ -20,6 +20,10 @@ namespace PileDesign.Services
     /// 足すべき群杭沈下をどの記録から取るか・無いときにどう扱うかを、ここに 1 つにまとめる。
     /// 単位も揃える: 単杭沈下は m、群杭沈下は mm で持たれている。</para>
     ///
+    /// <para>群杭沈下解析（基礎梁あり）の記録は、単杭沈下を杭頭ばねに含めて荷重を再配分しているので、
+    /// 再配分後の杭頭荷重での単杭沈下も持つ (<see cref="GroupSettlementCaseRecord.SinglePileSettlements_mm"/>)。
+    /// その記録を足すときの単杭沈下は、柱軸力での単杭沈下ではなく記録の値を使う (同じ荷重配分の 2 つの沈下の和にする)。</para>
+    ///
     /// <para>記録の選び方は 2 通り。
     /// <list type="bullet">
     /// <item><b>設計値</b> (検定・計算書の一覧表): <see cref="LongTermRecords"/> (常時の記録) を
@@ -81,6 +85,18 @@ namespace PileDesign.Services
                 if (separated != null) (single_m, beyond) = (separated.Settlement, separated.BeyondCurve);
                 else (found, single_m, beyond) = (false, 0.0, false);
             }
+            // 群杭沈下の記録が単杭沈下と別の荷重ケースか (それなら群杭ぶんは足さない。下で理由にする)
+            bool otherCase = includeGroup && groupRecord != null && found && !SeismicCaseLabels.RefersTo(groupKey!, input, singleCase);
+
+            // 基礎梁ありで単杭沈下を杭頭ばねに含めて解いた記録は、単杭沈下も<b>再配分後の杭頭荷重での値</b>を持つ。
+            // 足す単杭沈下はその値にする。柱軸力での単杭沈下を足すと、別々の荷重配分の沈下の和になる
+            // (2026-12-06 まではそうしていた。利用者の判断で解き方ごと改めた)。記録が別の荷重ケースなら群杭ぶんは足さないので、
+            // 単杭沈下もそのケースのものを使う
+            if (includeGroup && groupRecord is { IncludesSinglePile: true } && !otherCase)
+            {
+                found = groupRecord.SinglePileSettlements_mm!.TryGetValue(pile.PileNo, out double recordSingle_mm);
+                (single_m, beyond) = found ? (recordSingle_mm / 1000.0, false) : (0.0, false);
+            }
             // 単杭沈下量は解析していなくても 0 を持つ。値ではなく荷重-沈下曲線があるかで見る
             bool hasSingle = found && SettlementDeformationAngleEvaluator.HasSinglePileSettlement(input, pile);
 
@@ -94,7 +110,7 @@ namespace PileDesign.Services
                 // 群杭沈下の記録が単杭沈下と別の荷重ケースなら足さない (同じ荷重状態の沈下量にならない)。
                 // 以前は確かめずに足し、グラフで地震時のケースを選んでいても、画面で表示中の常時の群杭沈下を足していた
                 // (2026-11-04 外部レビュー)
-                else if (found && !SeismicCaseLabels.RefersTo(groupKey!, input, singleCase))
+                else if (otherCase)
                     groupReason = DescribeOtherLoadCase(groupRecord, singleCase);
                 else
                 {
@@ -193,7 +209,10 @@ namespace PileDesign.Services
         /// <summary>単杭沈下の結果 (荷重-沈下曲線とそのケースの値) があるか。</summary>
         public bool HasSingle { get; init; }
 
-        /// <summary>単杭沈下量 [m] (保存されている値そのまま。<see cref="HasSingle"/> が false なら意味がない)。</summary>
+        /// <summary>
+        /// 単杭沈下量 [m] (保存されている値そのまま。<see cref="HasSingle"/> が false なら意味がない)。
+        /// 単杭沈下を杭頭ばねに含めて解いた基礎梁ありの記録を足すときは、その記録の値 (再配分後の杭頭荷重での単杭沈下)。
+        /// </summary>
         public double Single_m { get; init; }
 
         /// <summary>単杭沈下量が荷重-沈下曲線の範囲外の軸力で求めた値か (曲線の端の値 = 下限)。</summary>

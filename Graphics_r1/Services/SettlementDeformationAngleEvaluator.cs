@@ -100,12 +100,24 @@ namespace PileDesign.Services
                 // 以前は単杭沈下を実行していない杭を 0 として足し (単杭沈下が無く群杭沈下だけがそろうと変形角 0 で OK)、
                 // 群杭沈下の記録に無い杭は黙って除いていた。沈下量の検定 (PileSettlementEvaluator) は単杭沈下が無い杭を
                 // 判定不能にしており、それとも食い違っていた
-                if (singleMissing != null)
+                //
+                // 単杭沈下を杭頭ばねに含めて解いた基礎梁ありの記録は、単杭沈下も記録の値 (再配分後の杭頭荷重で求めたもの) を足す。
+                // 欠けと曲線の範囲外は、柱軸力での単杭沈下ではなくその記録の値で見る (範囲外になる荷重では解析が失敗するので、
+                // 記録に範囲外の値は無い)
+                bool singleFromRecord = rec.IncludesSinglePile;
+                if (!singleFromRecord && singleMissing != null)
                 {
                     items.Add(Unavailable(caseName, singleMissing));
                     continue;
                 }
                 var parts = piles.Select(p => PileSettlementComposition.Compose(inputModel, p, rec, includeGroup: true)).ToList();
+                if (singleFromRecord && parts.Any(x => !x.HasSingle))
+                {
+                    items.Add(Unavailable(caseName,
+                        MissingPiles(piles, parts.Where(x => x.HasSingle).Select(x => x.PileNo), "単杭沈下")
+                        + "。全杭の結果がそろわないと、最大の変形角を求められません"));
+                    continue;
+                }
                 var withGroup = parts.Where(x => x.HasGroup).Select(x => x.PileNo).ToList();
                 if (parts.Any(x => !x.HasGroup))
                 {
@@ -122,7 +134,7 @@ namespace PileDesign.Services
                     continue;
                 }
                 int before = items.Count;
-                AddItem(heads, caseName, typeName, MissingPiles(piles, withGroup, "群杭沈下"));
+                AddItem(heads, caseName, typeName, MissingPiles(piles, withGroup, "群杭沈下"), checkBeyond: !singleFromRecord);
                 // 基礎梁を考慮した反復が収束しなかったケースは判定しない (反復しない解析の記録は IsConverged を持たないので対象外) (釣り合っていない沈下の変形角なので「未収束」)
                 if (parts.Any(x => x.GroupUnconverged))
                     for (int i = before; i < items.Count; i++)
@@ -130,9 +142,10 @@ namespace PileDesign.Services
             }
             return items;
 
-            void AddItem(List<(int PileNo, double X, double Y, double Uz)> heads, string caseName, string typeName, string missing)
+            void AddItem(List<(int PileNo, double X, double Y, double Uz)> heads, string caseName, string typeName, string missing,
+                bool checkBeyond = true)
             {
-                if (beyondReason != null)
+                if (checkBeyond && beyondReason != null)
                 {
                     items.Add(Unavailable(caseName, beyondReason));
                     return;

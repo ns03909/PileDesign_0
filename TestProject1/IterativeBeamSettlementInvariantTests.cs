@@ -57,6 +57,11 @@ namespace TestProject1
                 Assert.AreEqual(result.SteinbrennerSettlement[pile.PileNo], recomputed, 1e-12 * Math.Max(1, Math.Abs(recomputed)),
                     $"杭 {pile.PileNo}: 返した矩形荷重から求めた沈下が、返した S1 と違います (荷重だけ次の回の値?)");
                 Assert.AreEqual(result.PileReactions[pile.PileNo], loads.First(r => r.LinkedPileNo == pile.PileNo).QA, 1e-9);
+                // 単杭沈下も同じ回の荷重で求めたもの (単杭沈下量と同じ補間)
+                double? single = PileDesign.FEM.VerticalLoadTransferMethod.PileTopSettlementAt(
+                    pile.SoilPileAt(model)!.LoadDisplacements, result.PileReactions[pile.PileNo], out _);
+                Assert.AreEqual(single!.Value, result.SinglePileSettlement[pile.PileNo], 1e-12,
+                    $"杭 {pile.PileNo}: 返した荷重での単杭沈下が、返した Ss と違います");
             }
         }
 
@@ -107,14 +112,17 @@ namespace TestProject1
 
             // 収束を宣言したなら、持ち帰った沈下からも同じ結論が出ること。
             // 残差だけ更新して沈下の中身が前の反復のまま、という食い違いを塞ぐ。
+            // 地盤側の沈下は群杭沈下と単杭沈下の和 (杭頭ばねは 2 つのばねの直列)
+            var ground = result.SteinbrennerSettlement.ToDictionary(kv => kv.Key,
+                kv => kv.Value + (result.SinglePileSettlement.TryGetValue(kv.Key, out double ss) ? ss : double.NaN));
             double maxAbs = Math.Max(
-                result.SteinbrennerSettlement.Values.DefaultIfEmpty(0).Max(Math.Abs),
+                ground.Values.DefaultIfEmpty(0).Max(Math.Abs),
                 result.BeamSettlement.Values.DefaultIfEmpty(0).Max(Math.Abs));
             Assert.IsTrue(maxAbs > 1e-12, "沈下がすべて 0 です（揺らせていない）");
 
             double maxDiff = 0;
             int compared = 0;
-            foreach (var kv in result.SteinbrennerSettlement)
+            foreach (var kv in ground)
             {
                 if (!result.BeamSettlement.TryGetValue(kv.Key, out double s2)) continue;
                 compared++;
@@ -422,6 +430,10 @@ namespace TestProject1
                 Assert.Inconclusive("基礎梁が読み込まれていません");
                 return (null, []);
             }
+
+            // 杭頭ばねは単杭沈下と群杭沈下の直列なので、単杭沈下の荷重-沈下曲線が要る (無いと解かない)。
+            // 単杭沈下解析の代わりに原点を通る直線を置く
+            SinglePileCurveFixture.AttachLinear(model);
 
             // 柱軸力は全杭に同じ値を置く。配分の妥当性ではなく、
             // 変換への追従 (2 倍にしたら / 硬くしたら) を見るための場面。

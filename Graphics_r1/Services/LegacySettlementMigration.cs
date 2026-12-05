@@ -42,6 +42,24 @@ namespace PileDesign.Services
             "群杭沈下の結果は旧形式のファイルから復元したもので、収束状態と解析条件を確認できません (収束状態: 不明)。"
             + "群杭沈下解析を再実行してください";
 
+        /// <summary>
+        /// 単杭沈下を杭頭ばねに含めずに解いた、以前の版の群杭沈下解析（基礎梁あり）の結果であることの知らせ
+        /// (読込の知らせに使う)。2026-12-06 に、杭頭ばねを単杭沈下と群杭沈下の直列にする解き方へ改めた。
+        /// 以前の結果の値は残して見られるようにし、開いたら「再解析が必要」とする (利用者の判断)。
+        /// </summary>
+        internal const string LegacyBeamAwareNotice =
+            "群杭沈下解析（基礎梁あり）の結果は以前の版の解き方 (杭頭ばねを群杭沈下だけで決め、単杭沈下を荷重の再配分に含めない) によるものです。"
+            + "値は以前のまま表示・検定しますが、今の解き方の結果ではないため「再解析が必要」としました。群杭沈下解析（基礎梁あり）を再実行してください。";
+
+        /// <summary>計算書の表・検定の章に添える注記 (以前の版の解き方の基礎梁ありの結果があるとき)。</summary>
+        internal const string LegacyBeamAwareReportNote =
+            "群杭沈下解析（基礎梁あり）の結果は以前の版の解き方 (杭頭ばねを群杭沈下だけで決め、単杭沈下を荷重の再配分に含めない) によるもので、"
+            + "単杭沈下量は常時軸力での値、群杭沈下量は再配分後の荷重での値である (荷重の配分が異なる 2 つの沈下量の和)。再解析が必要である。";
+
+        /// <summary>以前の版の解き方の群杭沈下（基礎梁あり）の記録があるか (<see cref="GroupSettlementCaseRecord.IsLegacyBeamAware"/>)。</summary>
+        internal static bool HasLegacyBeamAwareRecords(InputModel? input)
+            => input?.PileGroupSettlement?.CaseRecords?.Any(r => r?.IsLegacyBeamAware == true) == true;
+
         /// <summary>旧形式の複製から結果を復元したことを知らせる文面。</summary>
         internal static string DescribeRestoredWithUnknownConvergence()
             => "旧形式のファイルから群杭沈下の結果 (コンタ図・杭ごとの沈下量) を復元しました。\n"
