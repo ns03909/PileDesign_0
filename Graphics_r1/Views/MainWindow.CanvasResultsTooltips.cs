@@ -37,8 +37,7 @@ namespace PileDesign.Views
 
             // 梁応力、節点変位、部材角表示が有効かチェック
             string effContent = viewModel.EffectiveSettlementContent;
-            bool isMemberAngle = effContent is "単杭沈下部材角" or "群杭沈下部材角" or "単杭+群杭沈下部材角"
-                or "基礎梁考慮沈下部材角" or "基礎梁考慮+群杭沈下部材角";
+            bool isMemberAngle = PileDesign.Common.SettlementTypeNames.IsMemberAngleContent(effContent);
             if (viewModel.AnalysisResultContent != "梁応力（水平）" && viewModel.AnalysisResultContent != "節点変位（水平）" && !isMemberAngle)
             {
                 HideBeamResultTooltip();
@@ -654,14 +653,18 @@ namespace PileDesign.Views
         /// 基礎梁の部材角に使う杭位置の沈下量 (杭No → 沈下量 [m])。描画 (<see cref="DrawBeamMemberAngle"/>) と
         /// ツールチップで同じものを使う。値が無い杭は入れない (その杭に掛かる梁は描かない・ツールチップを出さない)。
         ///
-        /// <para>単杭沈下＋群杭沈下は <see cref="PileSettlementComposition"/> で組み、群杭沈下は表示中のケースの記録を使う。
+        /// <para>単杭沈下＋群杭沈下は <see cref="PileSettlementComposition"/> で組み、群杭沈下は種別の名前どおりの側
+        /// (基礎梁なし / あり) の、選んでいる荷重ケースの記録を使う。
         /// 以前は描画とツールチップに同じ処理の写しがあり、どちらも群杭沈下の記録が無い・記録にその杭が無いときは
-        /// 群杭ぶんを 0 として足していた (群杭沈下を解いていないのに、単杭沈下だけの部材角を「単杭+群杭」として見せた)。</para>
+        /// 群杭ぶんを 0 として足していた (群杭沈下を解いていないのに、単杭沈下だけの部材角を「単杭+群杭」として見せた)。
+        /// また群杭沈下はリボンの「群杭沈下」で表示中の記録で、基礎梁ありを表示中だと「群杭（基礎梁なし）」の部材角に
+        /// 基礎梁ありの記録を使っていた。</para>
         /// </summary>
         private static Dictionary<int, double> BuildMemberAngleSettlementMap(MainWindowViewModel viewModel, InputModel inputModel, string content)
         {
             var settlementMap = new Dictionary<int, double>();
-            var groupRecord = PileSettlementComposition.DisplayedGroupRecord(inputModel);
+            bool beamAwareGroup = content is BeamAwareGroupAngleContent or BeamAwareTotalAngleContent;
+            var groupRecord = viewModel.GroupRecordForSelectedCase(inputModel, beamAwareGroup);
 
             // SinglePile: m, 群杭沈下: mm, VB Settlement_mm: mm
             if (content is "基礎梁考慮沈下部材角" or "基礎梁考慮+群杭沈下部材角")
@@ -685,13 +688,13 @@ namespace PileDesign.Views
                     }
                 }
             }
-            else if (content == "群杭沈下部材角")
+            else if (content is "群杭沈下部材角" or BeamAwareGroupAngleContent)
             {
                 foreach (var pile in inputModel.PileLayoutItems)
                     if (PileSettlementComposition.GroupOnly_mm(groupRecord, pile.PileNo) is { } group_mm)
                         settlementMap[pile.No] = group_mm / 1000.0; // mm→m
             }
-            else if (content == "単杭+群杭沈下部材角")
+            else if (content is "単杭+群杭沈下部材角" or BeamAwareTotalAngleContent)
             {
                 foreach (var pile in inputModel.PileLayoutItems)
                 {

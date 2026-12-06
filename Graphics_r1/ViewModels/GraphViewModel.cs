@@ -612,6 +612,8 @@ namespace PileDesign.ViewModels
             }
             if (_mainWindowViewModel.HasGroupSettlementBeamAwareCases)
             {
+                // 群杭ぶんだけと、杭頭の沈下 (単杭沈下＋群杭沈下)。後者のキーは以前のまま (表示名は SettlementTypeNames.Graph)
+                GraphOptions.Add(SettlementTypeNames.GraphGroupWithBeam);
                 GraphOptions.Add("沈下 杭矩形(基礎梁考慮)");
             }
 
@@ -1768,6 +1770,7 @@ namespace PileDesign.ViewModels
                 SelectedGraphOption == "沈下 単杭+群杭" ||
                 SelectedGraphOption == "沈下 基礎梁考慮単杭" ||
                 SelectedGraphOption == "沈下 基礎梁考慮単杭+群杭" ||
+                SelectedGraphOption == SettlementTypeNames.GraphGroupWithBeam ||
                 SelectedGraphOption == "沈下 杭矩形(基礎梁考慮)")
             {
                 if (GridOptions.Count == 0)
@@ -1987,15 +1990,30 @@ namespace PileDesign.ViewModels
         }
 
         /// <summary>
-        /// 個別矩形（基礎梁考慮）反復解析の CaseRecord から指定杭の沈下量 (mm) を取得。
-        /// 荷重ケース名で CaseRecord を選ぶ。記録が無い・記録にその杭が無ければ NaN (描かない。以前は 0)。
-        /// 杭頭の沈下 (単杭沈下を含めて解いた記録は単杭沈下と群杭沈下の和) を描く。
+        /// 群杭沈下（基礎梁あり）の記録から指定杭の単杭沈下＋群杭沈下 (mm) を取得 (グラフ「沈下 単杭＋群杭（基礎梁あり）」)。
+        /// 荷重ケース名で記録を選ぶ。記録が無い・記録にその杭が無ければ NaN (描かない。以前は 0)。
+        /// 組み方は PileSettlementComposition (検定・画面の「単杭＋群杭（基礎梁あり）」と同じ)。単杭沈下を含めて解いた記録は
+        /// 記録の単杭沈下と群杭沈下の和、以前の版の解き方の記録は柱軸力での単杭沈下と記録の群杭沈下の和。
+        /// 以前は杭頭の沈下を記録から読み、以前の版の記録では群杭ぶんだけを「単杭＋群杭」として描いていた。
         /// </summary>
         private double GetBeamAwareCaseSettlement(PileLayoutDataItem pile, string loadCaseName)
         {
             var rec = ResolveBeamAwareCaseRecord(loadCaseName);
-            return rec?.PileHeadSettlement_mm(pile.PileNo) ?? double.NaN;
+            if (rec == null) return double.NaN;
+            return PileSettlementComposition.Compose(InputModel, pile, rec, includeGroup: true, loadCaseName).Total_mm ?? double.NaN;
         }
+
+        /// <summary>
+        /// グラフの群杭沈下の記録。「沈下 群杭（基礎梁あり）」は基礎梁ありの記録、ほかは基礎梁なしの記録で、
+        /// どちらもグラフで選んでいる荷重ケースのもの (無ければ null。基礎梁なしの記録は常時だけ)。
+        /// 以前はメイン画面のリボンの「群杭沈下」で表示中の記録を使い、基礎梁ありを表示中だと
+        /// 「群杭（基礎梁なし）」のグラフに基礎梁ありの記録を描いていた。
+        /// </summary>
+        private GroupSettlementCaseRecord? GroupRecordForCurrentOption()
+            => SelectedGraphOption is SettlementTypeNames.GraphGroupWithBeam or "沈下 杭矩形(基礎梁考慮)"
+                ? ResolveBeamAwareCaseRecord(SelectedLoadCaseOption)
+                : PileSettlementComposition.RecordFor(InputModel, SelectedLoadCaseOption, beamAware: false,
+                    _mainWindowViewModel.SelectedCombinationRepresentative());
 
         /// <summary>
         /// SelectedGraphOption に応じた地盤沈下コンタ用のグリッドデータを返す。
@@ -2003,13 +2021,9 @@ namespace PileDesign.ViewModels
         /// </summary>
         private IEnumerable<SettlementGridDataItem> GetSettlementGridForCurrentOption()
         {
-            if (SelectedGraphOption == "沈下 杭矩形(基礎梁考慮)")
-            {
-                // 選んでいるケースの記録が無ければ地盤の線も描かない (以前はアクティブなケースの地盤沈下に戻っていた)
-                var rec = ResolveBeamAwareCaseRecord(SelectedLoadCaseOption);
-                return rec?.SettlementGridData ?? [];
-            }
-            return InputModel.PileGroupSettlement.ActiveSettlementGridData;
+            // 選んでいるケースの記録が無ければ地盤の線も描かない (以前はアクティブなケースの地盤沈下に戻っていた)。
+            // 基礎梁なしのグラフも基礎梁なしの記録の地盤沈下 (以前は表示中の記録で、基礎梁ありのこともあった)
+            return GroupRecordForCurrentOption()?.SettlementGridData ?? [];
         }
 
         /// <summary>

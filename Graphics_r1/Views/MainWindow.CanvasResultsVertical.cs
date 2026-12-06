@@ -634,6 +634,14 @@ namespace PileDesign.Views
                 title = content == "基礎梁考慮+群杭沈下" ? "基礎梁考慮+群杭沈下" : "基礎梁考慮沈下";
                 unit = "mm";
 
+                // 基礎梁考慮+群杭: 単杭沈下 (基礎梁考慮) に群杭沈下（基礎梁なし）を足す。群杭沈下は基礎梁なしの記録の、
+                // 選んでいる荷重ケースのもの (基礎梁なしの記録は常時だけ)。どちらかの値が無い杭は描かない
+                // (足し方は PileSettlementComposition に 1 つ)。
+                // 以前は群杭沈下をリボンの「群杭沈下」で表示中の記録から取り (基礎梁ありの記録や別の荷重ケースの記録も足した)、
+                // 足した値の吹き出しに加えて単杭沈下 (基礎梁考慮) だけの吹き出しも同じ杭に描いていた
+                bool withGroup = content == "基礎梁考慮+群杭沈下";
+                var groupRecord = withGroup ? viewModel.GroupRecordForSelectedCase(viewModel.ResultInputModel, beamAware: false) : null;
+
                 // 杭位置の沈下量（LoadingPlaneAltitudeで統一、単杭沈下と同じ高さ）
                 double loadingPlaneAlt = viewModel.ResultInputModel.PileGroupSettlement.LoadingPlaneAltitude;
                 var pileResults = caseResult.PileResults;
@@ -643,27 +651,15 @@ namespace PileDesign.Views
                     {
                         var pile = viewModel.ResultInputModel.PileLayoutItems.FirstOrDefault(p => p.No == pr.PileNo);
                         if (pile == null || !IsPileVisibleForResult(viewModel, pile)) continue;
+                        double value = pr.Settlement_mm;
+                        if (withGroup)
+                        {
+                            if (PileDesign.Services.PileSettlementComposition.VerticalBeamPlusGroup_mm(
+                                    pr.Settlement_mm, groupRecord, pile.PileNo) is not double combined) continue;   // 両方mm
+                            value = combined;
+                        }
                         points.Add(new Point3D(pr.X, pr.Y, loadingPlaneAlt));
-                        values.Add(Math.Abs(pr.Settlement_mm));
-                    }
-                }
-
-                // 基礎梁考慮+群杭: VB沈下量に群杭沈下量を加算して表示
-                if (content == "基礎梁考慮+群杭沈下")
-                {
-                    // VBのPileResult沈下量に群杭沈下量を加算した値で杭位置のバブルを追加
-                    // v2 セマンティクス: pile.Z は接合節点 Z
-                    // どちらかの値が無い杭は描かない (足し方は PileSettlementComposition に 1 つ。以前はここで無い値を 0 として足していた)
-                    var groupRecord = PileDesign.Services.PileSettlementComposition.DisplayedGroupRecord(viewModel.ResultInputModel);
-                    foreach (var pile in viewModel.ResultInputModel.PileLayoutItems)
-                    {
-                        if (!IsPileVisibleForResult(viewModel, pile)) continue;
-                        var pr = caseResult.PileResults?.FirstOrDefault(p => p.PileNo == pile.No);
-                        if (PileDesign.Services.PileSettlementComposition.VerticalBeamPlusGroup_mm(
-                                pr?.Settlement_mm, groupRecord, pile.PileNo) is not double combined) continue;   // 両方mm
-                        double connectionZ = pile.Z;
-                        points.Add(new Point3D(pile.X, pile.Y, connectionZ));
-                        values.Add(Math.Abs(combined));
+                        values.Add(Math.Abs(value));
                     }
                 }
             }

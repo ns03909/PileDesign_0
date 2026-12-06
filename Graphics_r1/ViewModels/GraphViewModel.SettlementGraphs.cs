@@ -35,9 +35,9 @@ namespace PileDesign.ViewModels
             }
 
             // 杭ごとの値は BuildSettlementLine が組む (単杭沈下＋群杭沈下は PileSettlementComposition)。
-            // 群杭沈下は画面で表示中のケースの記録を使い、凡例にそのケースを書く
+            // 群杭沈下はグラフの種類の名前どおりの側 (基礎梁なし / あり) の、選んでいる荷重ケースの記録を使い、凡例にそのケースを書く
             var line = BuildSettlementLine(InputModel, gridItem.Piles, axis, SelectedGraphOption, SelectedLoadCaseOption,
-                PileSettlementComposition.DisplayedGroupRecord(InputModel),
+                GroupRecordForCurrentOption(),
                 pile => GetVBSettlement(pile.No, SelectedLoadCaseOption),
                 pile => GetBeamAwareCaseSettlement(pile, SelectedLoadCaseOption));
             List<double> xs = line.Xs;
@@ -82,6 +82,7 @@ namespace PileDesign.ViewModels
 
             if (SelectedGraphOption == "沈下 群杭" || SelectedGraphOption == "沈下 単杭+群杭" ||
                 SelectedGraphOption == "沈下 基礎梁考慮単杭+群杭" ||
+                SelectedGraphOption == SettlementTypeNames.GraphGroupWithBeam ||
                 SelectedGraphOption == "沈下 杭矩形(基礎梁考慮)")
             {
                 List<double> xsGround = [];
@@ -244,7 +245,7 @@ namespace PileDesign.ViewModels
 
         /// <summary>
         /// 沈下グラフの点を組む。単杭沈下＋群杭沈下は <see cref="PileSettlementComposition"/> で組み、
-        /// 群杭沈下は <paramref name="groupRecord"/> (画面で表示中のケース) を使う。
+        /// 群杭沈下は <paramref name="groupRecord"/> (グラフの種類の側 (基礎梁なし / あり) の、選んでいる荷重ケースの記録) を使う。
         ///
         /// <para>以前は表示中のケースの群杭沈下を <c>SettlementOf</c> で引き、記録が無い・記録にその杭が無いときは
         /// <b>黙って 0</b> を足していた。単杭沈下の結果が無い杭も 0 として描いた。
@@ -266,12 +267,12 @@ namespace PileDesign.ViewModels
             {
                 "沈下 単杭" => $"単杭 ({loadCaseOption})",
                 "沈下 単杭+群杭" => $"単杭 ({loadCaseOption}) + {groupLabel}",
-                "沈下 群杭" => groupLabel,
+                "沈下 群杭" or SettlementTypeNames.GraphGroupWithBeam => groupLabel,
                 "沈下 基礎梁考慮単杭" => $"基礎梁考慮単杭 ({loadCaseOption})",
                 "沈下 基礎梁考慮単杭+群杭" => $"基礎梁考慮単杭 ({loadCaseOption}) + {groupLabel}",
                 _ => "",
             };
-            bool usesGroup = graphOption is "沈下 単杭+群杭" or "沈下 群杭" or "沈下 基礎梁考慮単杭+群杭";
+            bool usesGroup = graphOption is "沈下 単杭+群杭" or "沈下 群杭" or "沈下 基礎梁考慮単杭+群杭" or SettlementTypeNames.GraphGroupWithBeam;
             // 足す群杭沈下の記録が単杭沈下と同じ荷重ケースか (群杭沈下だけのグラフは足さないので見ない)。
             // 違えば合計を描かず、凡例に理由を書く (2026-11-04 外部レビュー。以前は別のケースどうしを足していた)
             bool groupMatchesCase = PileSettlementComposition.SameLoadCase(input, groupRecord, loadCaseOption);
@@ -295,6 +296,7 @@ namespace PileDesign.ViewModels
                         break;
                     }
                     case "沈下 群杭":
+                    case SettlementTypeNames.GraphGroupWithBeam:
                     {
                         double? g = PileSettlementComposition.GroupOnly_mm(groupRecord, pile.PileNo);
                         if (g == null) missingGroup.Add(pile.PileNo);
@@ -336,6 +338,9 @@ namespace PileDesign.ViewModels
             if (missingGroup.Count > 0 && (groupMatchesCase || !sumsTwoCases))
                 notes.Add(groupRecord == null
                     ? "群杭沈下の結果なし (描かない)"
+                      // 基礎梁なしの群杭沈下は常時だけ求める。地震時のケースで「結果なし」とだけ書くと解析し忘れに読める
+                      + (graphOption != SettlementTypeNames.GraphGroupWithBeam && loadCaseOption is not (null or "" or "VL")
+                          ? "。群杭沈下（基礎梁なし）は常時 (VL) について求めます" : "")
                     : $"杭No.{string.Join(", ", missingGroup)}: 群杭沈下の結果なし (描かない)");
             if (usesGroup && groupRecord != null)
             {

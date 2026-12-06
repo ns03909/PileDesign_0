@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PileDesign.Common;
 using PileDesign.FEM;
 using PileDesign.Models.InputData;
 using PileDesign.Models.Results;
@@ -780,6 +781,7 @@ namespace PileDesign.ViewModels
                 {
                     "沈下量" when sub == "基礎梁考慮" => "基礎梁考慮沈下",
                     "沈下量" when sub == "基礎梁考慮+群杭" => "基礎梁考慮+群杭沈下",
+                    // 単杭 / 群杭 / 単杭+群杭 と、その基礎梁ありの 2 つ (種別ごとの描き分けは「沈下」の中)
                     "沈下量" => "沈下",
                     "沈下部材角" => sub switch
                     {
@@ -787,11 +789,16 @@ namespace PileDesign.ViewModels
                         "基礎梁考慮+群杭" => "基礎梁考慮+群杭沈下部材角",
                         "単杭+群杭" => "単杭+群杭沈下部材角",
                         "群杭" => "群杭沈下部材角",
+                        SettlementTypeNames.GroupWithBeam => SettlementTypeNames.GroupWithBeamAngleContent,
+                        SettlementTypeNames.SingleGroupWithBeam => SettlementTypeNames.SingleGroupWithBeamAngleContent,
                         _ => "単杭沈下部材角",
                     },
                     "沈下反力（地盤）" => sub == "単杭" ? "単杭反力（地盤）" : "基礎梁考慮反力（地盤）",
                     "沈下反力（杭頭集約）" => sub == "単杭" ? "単杭反力（杭頭集約）" : "基礎梁考慮反力（杭頭集約）",
-                    "沈下応力" => "基礎梁考慮沈下梁応力",
+                    // 梁応力は単杭沈下解析（基礎梁考慮）か群杭沈下解析（基礎梁あり）のどちらか。
+                    // 以前は種別を見ず、リボンの「群杭沈下」が基礎梁ありなら基礎梁ありの梁応力を「単杭（基礎梁考慮）」の名前で描いていた
+                    "沈下応力" => sub == SettlementTypeNames.SingleGroupWithBeam
+                        ? SettlementTypeNames.SingleGroupWithBeamBeamForceContent : "基礎梁考慮沈下梁応力",
                     _ => AnalysisResultContent,
                 };
             }
@@ -812,39 +819,68 @@ namespace PileDesign.ViewModels
                     RebuildSettlementTypeOptions();
                     break;
                 case "沈下部材角":
-                {
-                    var opts = new ObservableCollection<string>();
-                    if (IsVerticalAnalysisDone) opts.Add("単杭");
-                    if (IsGroupPileSettlementAnalysisDone) opts.Add("群杭");
-                    if (IsVerticalAnalysisDone && IsGroupPileSettlementAnalysisDone) opts.Add("単杭+群杭");
-                    if (IsVerticalBeamAnalysisDone) opts.Add("基礎梁考慮");
-                    if (IsVerticalBeamAnalysisDone && IsGroupPileSettlementAnalysisDone) opts.Add("基礎梁考慮+群杭");
-                    AnalysisResultSettlementOption = opts;
-                    if (opts.Count > 0 && !opts.Contains(AnalysisResultSettlementType))
-                        AnalysisResultSettlementType = opts[0];
-                    break;
-                }
                 case "沈下反力（地盤）":
                 case "沈下反力（杭頭集約）":
-                {
-                    var opts = new ObservableCollection<string>();
-                    if (IsVerticalAnalysisDone) opts.Add("単杭");
-                    if (IsVerticalBeamAnalysisDone) opts.Add("基礎梁考慮");
-                    AnalysisResultSettlementOption = opts;
-                    if (opts.Count > 0 && !opts.Contains(AnalysisResultSettlementType))
-                        AnalysisResultSettlementType = opts[0];
-                    break;
-                }
                 case "沈下応力":
                 {
-                    var opts = new ObservableCollection<string>();
-                    if (IsVerticalBeamAnalysisDone) opts.Add("基礎梁考慮");
+                    var opts = new ObservableCollection<string>(SettlementTypeKeysFor(content));
                     AnalysisResultSettlementOption = opts;
                     if (opts.Count > 0 && !opts.Contains(AnalysisResultSettlementType))
                         AnalysisResultSettlementType = opts[0];
                     break;
                 }
             }
+        }
+
+        /// <summary>
+        /// 沈下の表示内容ごとの沈下種別の選択肢 (キー)。解析済みの結果だけから決まる。
+        /// 群杭（基礎梁なし）は群杭沈下解析（基礎梁なし）、群杭（基礎梁あり）は基礎梁ありの記録があるとき。
+        /// 単杭＋群杭（基礎梁あり）は単杭沈下解析の結果も要る (以前の版の解き方の記録は柱軸力での単杭沈下を足すため)。
+        /// 沈下応力の基礎梁ありは、基礎梁ありの解析の梁応力 (単杭沈下と群杭沈下の直列ばねで支えた梁)。
+        /// </summary>
+        internal List<string> SettlementTypeKeysFor(string? content)
+        {
+            bool single = IsVerticalAnalysisDone;
+            bool group = IsGroupPileSettlementAnalysisDone;
+            bool vb = IsVerticalBeamAnalysisDone;
+            bool withBeam = HasGroupSettlementBeamAwareCases;
+            var keys = new List<string>();
+            switch (content)
+            {
+                case "沈下量":
+                case "沈下部材角":
+                    if (single) keys.Add("単杭");
+                    if (group) keys.Add("群杭");
+                    if (single && group) keys.Add("単杭+群杭");
+                    if (vb) keys.Add("基礎梁考慮");
+                    if (vb && group) keys.Add("基礎梁考慮+群杭");
+                    if (withBeam) keys.Add(SettlementTypeNames.GroupWithBeam);
+                    if (withBeam && single) keys.Add(SettlementTypeNames.SingleGroupWithBeam);
+                    break;
+                case "沈下反力（地盤）":
+                case "沈下反力（杭頭集約）":
+                    if (single) keys.Add("単杭");
+                    if (vb) keys.Add("基礎梁考慮");
+                    break;
+                case "沈下応力":
+                    if (vb) keys.Add("基礎梁考慮");
+                    if (withBeam) keys.Add(SettlementTypeNames.SingleGroupWithBeam);
+                    break;
+            }
+            return keys;
+        }
+
+        /// <summary>
+        /// 解析の有無が変わったときに沈下種別の一覧を組み直す。表示中の内容が沈下部材角・沈下反力・沈下応力ならその一覧、
+        /// それ以外は沈下量の一覧 (表示内容を切り替えたときにも組み直す)。
+        /// 以前は表示中の内容に関わらず沈下量の一覧を組み直し、沈下反力を表示中だと群杭などの選べない種別が混ざった。
+        /// </summary>
+        private void RefreshSettlementTypeOptions()
+        {
+            if (AnalysisResultContent is "沈下部材角" or "沈下反力（地盤）" or "沈下反力（杭頭集約）" or "沈下応力")
+                UpdateSettlementSubOptions(AnalysisResultContent);
+            else
+                RebuildSettlementTypeOptions();
         }
 
         private ObservableCollection<string> _analysisResultSettlementOption = []; //= [
@@ -860,7 +896,17 @@ namespace PileDesign.ViewModels
             set
             {
                 if (SetProperty(ref _analysisResultSettlementType, value))
+                {
+                    // 群杭沈下を使う種別を選んだら、リボンの「群杭沈下」(コンタ・グリッド変位が描く記録) を同じ側にそろえる。
+                    // 描く記録は種別が決める (GroupRecordForSelectedCase) ので、そろえなくても値は正しいが、
+                    // コンタだけ別の側を描くと読み違える
+                    if (SettlementTypeNames.UsesBeamAwareGroup(value) is bool beamAware)
+                    {
+                        string route = beamAware ? RouteWithBeam : RouteWithoutBeam;
+                        if (GroupSettlementRouteSelector != route) GroupSettlementRouteSelector = route;
+                    }
                     UpdateCanvas3DAction?.Invoke();
+                }
             }
         }
 
@@ -2234,7 +2280,7 @@ namespace PileDesign.ViewModels
                 // docx 出力 CheckBox の表示更新
                 DocxOutput.OnVerticalAnalysisDoneChanged();
 
-                RebuildSettlementTypeOptions();
+                RefreshSettlementTypeOptions();
                 UpdateSettlementCategories();
             }
         }
@@ -2283,12 +2329,7 @@ namespace PileDesign.ViewModels
         /// </summary>
         private void RebuildSettlementTypeOptions()
         {
-            var wanted = new List<string>();
-            if (IsVerticalAnalysisDone) wanted.Add("単杭");
-            if (IsGroupPileSettlementAnalysisDone) wanted.Add("群杭");
-            if (IsVerticalAnalysisDone && IsGroupPileSettlementAnalysisDone) wanted.Add("単杭+群杭");
-            if (IsVerticalBeamAnalysisDone) wanted.Add("基礎梁考慮");
-            if (IsVerticalBeamAnalysisDone && IsGroupPileSettlementAnalysisDone) wanted.Add("基礎梁考慮+群杭");
+            var wanted = SettlementTypeKeysFor("沈下量");
 
             var list = AnalysisResultSettlementOption;
             for (int i = list.Count - 1; i >= 0; i--)
@@ -2331,7 +2372,7 @@ namespace PileDesign.ViewModels
                         RemoveAnalysisContentOption(settlementLabel);
                     }
 
-                    RebuildSettlementTypeOptions();
+                    RefreshSettlementTypeOptions();
                     UpdateSettlementCategories();
 
                     // docx 出力 CheckBox の表示更新
@@ -2364,7 +2405,7 @@ namespace PileDesign.ViewModels
                         if (CurrentInputModel?.PileGroupSettlement?.LoadingType == "個別十字（基礎梁反力）")
                             CurrentInputModel.PileGroupSettlement.LoadingType = "個別十字";
                     }
-                    RebuildSettlementTypeOptions();
+                    RefreshSettlementTypeOptions();
                     UpdateSettlementCategories();
 
                     // docx 出力 CheckBox の表示更新
@@ -2620,6 +2661,13 @@ namespace PileDesign.ViewModels
                     SelectedActiveLoadingType = target;
                 }
                 OnPropertyChanged(nameof(GroupSettlementRouteSelector));
+
+                // 沈下種別が反対側の記録を使う種別なら、対になる種別へ合わせる (選べるときだけ)。
+                // 選べなければそのまま (種別の名前どおりの記録を描き続ける。コンタだけが切り替えた側になる)
+                string? counterpart = SettlementTypeNames.CounterpartForRoute(AnalysisResultSettlementType, value == RouteWithBeam);
+                if (counterpart != null && counterpart != AnalysisResultSettlementType
+                    && AnalysisResultSettlementOption?.Contains(counterpart) == true)
+                    AnalysisResultSettlementType = counterpart;
             }
         }
 
@@ -2669,48 +2717,58 @@ namespace PileDesign.ViewModels
         }
 
         /// <summary>
-        /// 基礎梁鉛直解析または個別矩形（基礎梁考慮）反復のアクティブケース結果を、
-        /// 既存描画コード (DrawVBBeamForce / DrawVBDeformedElements 等) 用の
-        /// VerticalBeamCaseResult 形式で返す。
-        /// 個別矩形（基礎梁考慮）の CaseRecord が active なら CaseRecord から合成、
-        /// そうでなければ既存 VerticalBeamCaseResults から名前マッチで取得。
+        /// 群杭沈下の記録のうち、基礎梁なし / あり (<paramref name="beamAware"/>) の側で、選んでいる荷重ケース (と組合せ) のもの。
+        /// 無ければ null (描かない)。沈下種別・沈下部材角の描画が、種別の名前どおりの記録を引くのに使う。
+        /// </summary>
+        /// <param name="input">記録を持つ入力 (画面の描画は結果の入力)。</param>
+        internal GroupSettlementCaseRecord? GroupRecordForSelectedCase(InputModel? input, bool beamAware)
+            => PileSettlementComposition.RecordFor(input, SelectedLoadCaseName, beamAware, SelectedCombinationRepresentative());
+
+        /// <summary>
+        /// 基礎梁の変形後形状・梁応力 (DrawVBBeamForce / DrawVBDeformedElements 等) が描く結果を
+        /// VerticalBeamCaseResult 形式で返す。どちらも選んでいる荷重ケース (と組合せ) のもの。無ければ null。
+        /// <list type="bullet">
+        /// <item>沈下種別が群杭沈下（基礎梁あり）を使う種別なら、その記録から組む (<see cref="BeamAwareCaseResult"/>)。</item>
+        /// <item>それ以外は単杭沈下解析（基礎梁考慮）の結果。</item>
+        /// </list>
+        /// 以前は沈下種別を見ず、リボンの「群杭沈下」で基礎梁ありを表示中なら基礎梁ありの記録を返していた。
+        /// 「単杭」「単杭（基礎梁考慮）」の変形・梁応力として基礎梁ありの解析の結果を描いていた。
         /// </summary>
         public FEM.VerticalBeamCaseResult GetActiveVerticalBeamCaseResult()
         {
-            // 個別矩形（基礎梁考慮）のアクティブケースを優先
-            var pgs = CurrentInputModel?.PileGroupSettlement;
-            if (pgs?.CaseRecords != null
-                && pgs.ActiveCaseIndex >= 0
-                && pgs.ActiveCaseIndex < pgs.CaseRecords.Count
-                && pgs.CaseRecords[pgs.ActiveCaseIndex].IsBeamAware)
-            {
-                var rec = pgs.CaseRecords[pgs.ActiveCaseIndex];
-                var synth = new FEM.VerticalBeamCaseResult
-                {
-                    LoadCaseName = rec.LoadCaseName,
-                    CaseKey = rec.CaseKey,
-                    IsConverged = rec.IsConverged,
-                };
-                if (rec.NodeResults != null) synth.NodeResults.AddRange(rec.NodeResults);
-                if (rec.BeamResults != null) synth.BeamResults.AddRange(rec.BeamResults);
-                if (CurrentInputModel?.PileLayoutItems != null)
-                {
-                    foreach (var pile in CurrentInputModel.PileLayoutItems)
-                    {
-                        // 記録に無い杭は入れない (描かない)。以前は沈下 0 として入れ、沈下していない杭に見えた。
-                        // 沈下は杭頭の沈下 (単杭沈下を含めて解いた記録は単杭沈下と群杭沈下の和)
-                        if (rec.PileHeadSettlement_mm(pile.PileNo) is not { } settlement) continue;
-                        rec.PileReactions_kN.TryGetValue(pile.PileNo, out double reaction);
-                        synth.PileResults.Add(new FEM.VerticalBeamPileResult(
-                            pile.No, pile.X, pile.Y, reaction, reaction, settlement));
-                    }
-                }
-                return synth;
-            }
+            if (SettlementTypeNames.UsesBeamAwareGroup(AnalysisResultSettlementType) == true)
+                return BeamAwareCaseResult(GroupRecordForSelectedCase(CurrentInputModel, beamAware: true));
 
             // 既存 VerticalBeamCaseResults から、選んでいるケース (と組合せ) のもの。無ければ null (描かない)。
             // 以前は先頭 (常時) の結果に戻り、地震時のケースを選んでいても常時の沈下を描いていた
             return SelectedVerticalBeamCaseResult();
+        }
+
+        /// <summary>群杭沈下（基礎梁あり）の記録 1 つを、基礎梁の描画が読む形 (VerticalBeamCaseResult) に組む。記録が null なら null。</summary>
+        private FEM.VerticalBeamCaseResult? BeamAwareCaseResult(GroupSettlementCaseRecord? rec)
+        {
+            if (rec == null) return null;
+            var synth = new FEM.VerticalBeamCaseResult
+            {
+                LoadCaseName = rec.LoadCaseName,
+                CaseKey = rec.CaseKey,
+                IsConverged = rec.IsConverged,
+            };
+            if (rec.NodeResults != null) synth.NodeResults.AddRange(rec.NodeResults);
+            if (rec.BeamResults != null) synth.BeamResults.AddRange(rec.BeamResults);
+            if (CurrentInputModel?.PileLayoutItems != null)
+            {
+                foreach (var pile in CurrentInputModel.PileLayoutItems)
+                {
+                    // 記録に無い杭は入れない (描かない)。以前は沈下 0 として入れ、沈下していない杭に見えた。
+                    // 沈下は杭頭の沈下 (単杭沈下を含めて解いた記録は単杭沈下と群杭沈下の和)
+                    if (rec.PileHeadSettlement_mm(pile.PileNo) is not { } settlement) continue;
+                    rec.PileReactions_kN.TryGetValue(pile.PileNo, out double reaction);
+                    synth.PileResults.Add(new FEM.VerticalBeamPileResult(
+                        pile.No, pile.X, pile.Y, reaction, reaction, settlement));
+                }
+            }
+            return synth;
         }
 
         /// <summary>

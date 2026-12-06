@@ -20,7 +20,11 @@ namespace PileDesign.Views
 {
     public partial class MainWindow
     {
- 
+        // 群杭沈下（基礎梁あり）を使う表示内容のキー (EffectiveSettlementContent。パターンに使うので定数で持つ)
+        private const string BeamAwareGroupAngleContent = PileDesign.Common.SettlementTypeNames.GroupWithBeamAngleContent;
+        private const string BeamAwareTotalAngleContent = PileDesign.Common.SettlementTypeNames.SingleGroupWithBeamAngleContent;
+        private const string BeamAwareBeamForceContent = PileDesign.Common.SettlementTypeNames.SingleGroupWithBeamBeamForceContent;
+
         /// <summary>
         /// 結果表示で「この杭を描くか」を返す。
         ///
@@ -199,12 +203,14 @@ namespace PileDesign.Views
             }
             if (effectiveContent == "沈下")
             {
-                string title = $"{viewModel.AnalysisResultContent}|{viewModel.AnalysisResultSettlementType}|{viewModel.SelectedLoadCaseName}";
+                string settlementType = viewModel.AnalysisResultSettlementType;
+                // 題は表示名で (以前はコードの中の値「群杭」などをそのまま出していた)
+                string title = $"{viewModel.AnalysisResultContent}|{PileDesign.Common.SettlementTypeNames.Type(settlementType)}|{viewModel.SelectedLoadCaseName}";
                 unit = "mm";
                 ObservableCollection<Point3D> points = [];
                 ObservableCollection<double> values = [];
 
-                if (viewModel.AnalysisResultSettlementType == "単杭")
+                if (settlementType == "単杭")
                 {
                     var pgs = viewModel.ResultInputModel.PileGroupSettlement;
                     double loadingPlaneAlt = pgs.LoadingPlaneAltitude;
@@ -250,30 +256,31 @@ namespace PileDesign.Views
                         }
                     }
                 }
-                if (viewModel.AnalysisResultSettlementType == "群杭")
+                // 群杭沈下の記録は種別の名前どおりの側 (基礎梁なし / あり) の、選んでいる荷重ケースのもの (無ければ描かない)。
+                // 基礎梁なしの記録は常時 (VL) だけ。以前はリボンの「群杭沈下」で表示中の記録を使い、基礎梁ありを表示中だと
+                // 「群杭（基礎梁なし）」の名前で基礎梁ありの記録を描いた
+                bool? beamAwareGroup = PileDesign.Common.SettlementTypeNames.UsesBeamAwareGroup(settlementType);
+                if (settlementType is "群杭" or PileDesign.Common.SettlementTypeNames.GroupWithBeam)
                 {
-                    // 群杭沈下は VL 荷重ケースでのみ意味を持つため、他のケースでは表示しない
-                    if (viewModel.SelectedLoadCaseName == "VL")
+                    var pgs = viewModel.ResultInputModel.PileGroupSettlement;
+                    double loadingPlaneAlt = pgs.LoadingPlaneAltitude;
+                    var groupRecord = viewModel.GroupRecordForSelectedCase(viewModel.ResultInputModel, beamAwareGroup == true);
+                    foreach (PileLayoutDataItem pileLocation in viewModel.ResultInputModel.PileLayoutItems)
                     {
-                        var pgs = viewModel.ResultInputModel.PileGroupSettlement;
-                        double loadingPlaneAlt = pgs.LoadingPlaneAltitude;
-                        var groupRecord = PileDesign.Services.PileSettlementComposition.DisplayedGroupRecord(viewModel.ResultInputModel);
-                        foreach (PileLayoutDataItem pileLocation in viewModel.ResultInputModel.PileLayoutItems)
-                        {
-                            // 記録にその杭が無ければ描かない (以前は 0 mm の点を描いた)
-                            if (PileDesign.Services.PileSettlementComposition.GroupOnly_mm(groupRecord, pileLocation.PileNo) is not { } group_mm) continue;
-                            points.Add(new Point3D(pileLocation.Point3D.X, pileLocation.Point3D.Y, loadingPlaneAlt));
-                            values.Add(group_mm); // mmのまま
-                        }
+                        // 記録にその杭が無ければ描かない (以前は 0 mm の点を描いた)
+                        if (PileDesign.Services.PileSettlementComposition.GroupOnly_mm(groupRecord, pileLocation.PileNo) is not { } group_mm) continue;
+                        points.Add(new Point3D(pileLocation.Point3D.X, pileLocation.Point3D.Y, loadingPlaneAlt));
+                        values.Add(group_mm); // mmのまま
                     }
                 }
-                else if (viewModel.AnalysisResultSettlementType == "単杭+群杭")
+                else if (settlementType is "単杭+群杭" or PileDesign.Common.SettlementTypeNames.SingleGroupWithBeam)
                 {
-                    // 単杭沈下＋群杭沈下は PileSettlementComposition で組む。群杭沈下は表示中のケースの記録。
+                    // 単杭沈下＋群杭沈下は PileSettlementComposition で組む (検定と同じ組み方)。
+                    // 基礎梁ありの記録は、単杭沈下も記録の値 (再配分後の杭頭荷重での値) を使う。
                     // 以前は記録が無い・記録にその杭が無いと群杭ぶんを 0 として足し、単杭沈下だけの値を合計として描いた
                     var pgs = viewModel.ResultInputModel.PileGroupSettlement;
                     double loadingPlaneAlt = pgs.LoadingPlaneAltitude;
-                    var groupRecord = PileDesign.Services.PileSettlementComposition.DisplayedGroupRecord(viewModel.ResultInputModel);
+                    var groupRecord = viewModel.GroupRecordForSelectedCase(viewModel.ResultInputModel, beamAwareGroup == true);
                     foreach (PileLayoutDataItem pileLocation in viewModel.ResultInputModel.PileLayoutItems)
                     {
                         var parts = PileDesign.Services.PileSettlementComposition.Compose(
@@ -1176,7 +1183,7 @@ namespace PileDesign.Views
                 if (anaModel?.Beams == null) return;
                 DrawConnectionPointForceMap(viewModel, anaModel);
             }
-            else if (effectiveContent == "基礎梁考慮沈下梁応力")
+            else if (effectiveContent is "基礎梁考慮沈下梁応力" or BeamAwareBeamForceContent)
             {
                 DrawVerticalBeamResults(viewModel);
             }
@@ -1189,8 +1196,7 @@ namespace PileDesign.Views
             {
                 PrepareSinglePileReactionPending(viewModel);
             }
-            else if (effectiveContent is "単杭沈下部材角" or "群杭沈下部材角" or "単杭+群杭沈下部材角"
-                     or "基礎梁考慮沈下部材角" or "基礎梁考慮+群杭沈下部材角")
+            else if (PileDesign.Common.SettlementTypeNames.IsMemberAngleContent(effectiveContent))
             {
                 DrawBeamMemberAngle(viewModel);
             }
@@ -1200,16 +1206,17 @@ namespace PileDesign.Views
                 && !viewModel.AnalysisResultNodeDisplacementType.StartsWith("θ");
             if (viewModel.IsDeformedElementVisible && !alreadyDrawnDeformed)
             {
+                // 基礎梁の変形後形状を描く内容。結果は GetActiveVerticalBeamCaseResult が沈下種別で選ぶ
+                // (単杭沈下解析（基礎梁考慮）、または単杭＋群杭（基礎梁あり）なら群杭沈下解析（基礎梁あり）)。
+                // 以前は沈下量の内容ならリボンの「群杭沈下」が基礎梁ありのときに種別を問わず基礎梁ありの変形を描き、
+                // 「単杭」を選んでいても基礎梁ありの解析の形になった
                 bool isVBContent = effectiveContent is "基礎梁考慮沈下梁応力"
                     or "基礎梁考慮沈下" or "基礎梁考慮+群杭沈下"
                     or "基礎梁考慮反力（地盤）" or "基礎梁考慮反力（杭頭集約）"
-                    or "基礎梁考慮沈下部材角" or "基礎梁考慮+群杭沈下部材角";
-                // 個別矩形（基礎梁考慮） の CaseRecord も基礎梁変形後形状を描画する
-                if (!isVBContent && viewModel.IsGroupSettlementActiveCaseBeamAware
-                    && effectiveContent is "沈下" or "群杭沈下" or "単杭+群杭沈下")
-                {
-                    isVBContent = true;
-                }
+                    or "基礎梁考慮沈下部材角" or "基礎梁考慮+群杭沈下部材角"
+                    or BeamAwareBeamForceContent or BeamAwareTotalAngleContent
+                    || (effectiveContent == "沈下"
+                        && viewModel.AnalysisResultSettlementType == PileDesign.Common.SettlementTypeNames.SingleGroupWithBeam);
                 bool isSinglePileSettlement =
                     (effectiveContent == "沈下" && viewModel.AnalysisResultSettlementType == "単杭")
                     || effectiveContent is "単杭反力（地盤）" or "単杭反力（杭頭集約）"

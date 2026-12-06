@@ -61,6 +61,25 @@ namespace PileDesign.Services
             => input?.PileGroupSettlement?.ActiveRecord;
 
         /// <summary>
+        /// 群杭沈下の記録のうち、基礎梁なし / あり (<paramref name="beamAware"/>) の別と荷重ケース名 (分離入力では組合せも) が合うもの。
+        /// 無ければ null。照合は記録が持つ荷重ケース・組合せ (<see cref="SeismicCaseLabels.RefersTo"/>)。
+        ///
+        /// <para>沈下種別・グラフの種類は基礎梁なし・ありのどちらの記録を使うかが名前で決まっているので、表示中の記録
+        /// (<see cref="DisplayedGroupRecord"/>。リボンの「群杭沈下」で選んだ側) ではなく、ここで選ぶ。
+        /// 以前は表示中の記録を使い、基礎梁ありを表示中だと「群杭（基礎梁なし）」の名前で基礎梁ありの記録を描いていた。</para>
+        /// </summary>
+        public static GroupSettlementCaseRecord? RecordFor(InputModel? input, string? loadCaseName, bool beamAware, LoadCombination? representative)
+        {
+            var records = input?.PileGroupSettlement?.CaseRecords;
+            if (records == null || records.Count == 0 || string.IsNullOrEmpty(loadCaseName)) return null;
+            var keys = records.Select(r => SeismicCaseLabels.KeyOf(r.LoadCaseName, r.CaseKey)).ToList();
+            int i = SeismicCaseLabels.Pick(keys,
+                k => records[k] != null && records[k].IsBeamAware == beamAware && SeismicCaseLabels.RefersTo(keys[k], input, loadCaseName),
+                representative);
+            return i >= 0 ? records[i] : null;
+        }
+
+        /// <summary>
         /// 杭 1 本の単杭沈下と群杭沈下を組む。
         /// </summary>
         /// <param name="input">結果を持つ入力 (単杭沈下の荷重-沈下曲線・荷重ケースの並びを引く)。</param>

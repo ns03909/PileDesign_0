@@ -25,7 +25,7 @@ namespace TestProject1
             Assert.AreEqual("単杭＋群杭（基礎梁なし）", SettlementTypeNames.Type("単杭+群杭"));
             Assert.AreEqual("単杭（基礎梁考慮）", SettlementTypeNames.Type("基礎梁考慮"));
             Assert.AreEqual("単杭（基礎梁考慮）＋群杭（基礎梁なし）", SettlementTypeNames.Type("基礎梁考慮+群杭"));
-            Assert.AreEqual("沈下 群杭（基礎梁あり）", SettlementTypeNames.Graph("沈下 杭矩形(基礎梁考慮)"));
+            Assert.AreEqual("沈下 単杭＋群杭（基礎梁あり）", SettlementTypeNames.Graph("沈下 杭矩形(基礎梁考慮)"));   // 値は杭頭の沈下 (2026-12-06)
             Assert.AreEqual("沈下 単杭（基礎梁考慮）＋群杭（基礎梁なし）", SettlementTypeNames.Graph("沈下 基礎梁考慮単杭+群杭"));
             Assert.AreEqual("単杭（基礎梁考慮）＋群杭（基礎梁なし）の沈下部材角", SettlementTypeNames.Title("基礎梁考慮+群杭沈下部材角"),
                 "長い種別から照合していません (「基礎梁考慮」と取り違える)");

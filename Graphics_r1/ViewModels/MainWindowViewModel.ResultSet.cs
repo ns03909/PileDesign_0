@@ -499,6 +499,14 @@ namespace PileDesign.ViewModels
                 RequestWorkflowInputCheck(modelReplaced: true);
             else if (e.PropertyName is nameof(PileCountText))
                 RequestWorkflowInputCheck();
+            // 群杭沈下（基礎梁あり）の記録の有無が変わったら、沈下種別の一覧 (群杭（基礎梁あり）など) と沈下応力の有無を組み直す。
+            // 有無の通知は記録を変える 6 か所にあり、そこへ 1 つずつ足すと取り残すので、ここで受ける。
+            // 以前は解析済みの印だけで組み直しており、基礎梁ありの記録ができても一覧に出なかった
+            if (e.PropertyName is nameof(HasGroupSettlementBeamAwareCases))
+            {
+                RefreshSettlementTypeOptions();
+                UpdateSettlementCategories();
+            }
             // 表示プリセットを当てたあとに手で表示を変えたら、プリセットの選択を外す (MainWindowViewModel.DisplayPresets.cs)
             OnDisplayToggleChanged(e.PropertyName);
         }
